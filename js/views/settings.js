@@ -3,6 +3,7 @@
 import { el, toast } from '../ui.js';
 import { settings, setSetting, exportState, importState, resetAll } from '../store.js';
 import { presetById } from '../engine/rules.js';
+import { PACES, paceText } from '../game/pace.js';
 import { openGamePicker, APP_VERSION } from '../app.js';
 
 export async function render(root, { navigate }) {
@@ -21,7 +22,7 @@ export async function render(root, { navigate }) {
       el('div', { class: 'field' }, el('span', { class: 'label' }, 'Other players at the simulator table'),
         seg('seats', [[0, 'Just me'], [2, '2'], [4, '4'], [6, 'Full table']])),
       el('div', { class: 'field' }, el('span', { class: 'label' }, 'Dealing speed'),
-        seg('dealSpeed', [[0.5, 'Learning'], [1, 'Normal'], [1.6, 'Fast'], [2.5, 'Real casino']])),
+        seg('pace', PACES.map((p) => [p.id, `${p.label} · ${paceText(p)}`]))),
       el('div', { class: 'field' }, el('span', { class: 'label' }, 'Betting unit (dollars)'),
         el('input', { type: 'number', min: 1, step: 1, value: s.unitSize, onchange: (e) => setSetting('unitSize', Math.max(1, Number(e.target.value) || 25)) })),
       el('label', { class: 'switch' }, el('span', {}, 'Unlock every module (I already know the basics)'),

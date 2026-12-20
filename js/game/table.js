@@ -64,6 +64,7 @@ export class Table {
   draw(visible = true) {
     if (this.pos >= this.shoe.length) throw new Error('shoe exhausted');
     const c = { ...this.shoe[this.pos++], seen: false };
+    this.last = c;            // the newest card on the table, for the UI to point at
     if (visible) this.see(c);
     return c;
   }
@@ -161,7 +162,7 @@ export class Table {
   }
 
   revealHole() {
-    if (this.dealer.holeHidden) { this.dealer.holeHidden = false; }
+    if (this.dealer.holeHidden) { this.dealer.holeHidden = false; this.last = this.dealer.cards[1]; }
     for (const c of this.dealer.cards) this.see(c);
   }
 

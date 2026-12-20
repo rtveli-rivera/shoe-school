@@ -4,6 +4,7 @@
 // never break the app, they just start fresh.
 
 import { DEFAULT_PRESET_ID, presetById } from './engine/rules.js';
+import { paceFromOldSpeed } from './game/pace.js';
 
 const KEY = 'shoeschool.v1';
 
@@ -14,7 +15,7 @@ const DEFAULT_STATE = () => ({
     unlockAll: false,
     indexSet: 'i18fab4',     // 'none' | 'i18' | 'i18fab4'
     seats: 3,                // other players at the simulator table
-    dealSpeed: 1,            // 0.5 slow … 2 fast
+    pace: 'normal',          // dealing speed, see game/pace.js
     showCount: false,        // simulator: show the running/true count while playing
     ramp: null,              // custom bet ramp, or null for the preset default
     unitSize: 25,            // dollars per betting unit (bankroll tools + simulator)
@@ -37,6 +38,10 @@ function load() {
     const base = DEFAULT_STATE();
     const merged = { ...base, ...parsed, settings: { ...base.settings, ...(parsed.settings || {}) }, sim: { ...base.sim, ...(parsed.sim || {}) } };
     if (!presetById(merged.settings.preset)) merged.settings.preset = DEFAULT_PRESET_ID;
+    if (merged.settings.dealSpeed !== undefined) {   // up to 0.1.3: a multiplier
+      if (!parsed.settings.pace) merged.settings.pace = paceFromOldSpeed(merged.settings.dealSpeed);
+      delete merged.settings.dealSpeed;
+    }
     return merged;
   } catch {
     return DEFAULT_STATE();

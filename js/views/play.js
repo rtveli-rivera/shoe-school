@@ -13,7 +13,8 @@ import { strategy, doubleExposure, ACTIONS, CODE_TEXT } from '../game/shared.js'
 import { rampFor, unitsFor } from '../game/ramps.js';
 import { actionButtons, choiceButtons } from '../drills/common.js';
 import { allowedSet } from '../drills/bs-flash.js';
-import { settings, recordSim, recordCheckpoint, noteItem } from '../store.js';
+import { settings, setSetting, recordSim, recordCheckpoint, noteItem } from '../store.js';
+import { paceById, nextPace, paceText, pauseMs } from '../game/pace.js';
 import { presetById, rulesFor, describeRules } from '../engine/rules.js';
 import { trueCount } from '../engine/hilo.js';
 import { mulberry32, randomSeed } from '../engine/rng.js';
@@ -53,7 +54,7 @@ function setupScreen(root, presetId, query, navigate) {
         el('p', { class: 'muted', style: { margin: 0, fontSize: '14px' } }, 'Real conditions. No help, no feedback until the end. Pass it and you are table-ready.'))),
     el('div', { class: 'card tight', style: { marginTop: '12px' } },
       el('p', { class: 'muted', style: { margin: 0, fontSize: '14px' } },
-        `Table: ${settings().seats} other player${settings().seats === 1 ? '' : 's'}, index plays: ${{ none: 'none', i18: 'Illustrious 18', i18fab4: 'I18 + Fab 4' }[settings().indexSet]}, speed ×${settings().dealSpeed}. `,
+        `Table: ${settings().seats} other player${settings().seats === 1 ? '' : 's'}, index plays: ${{ none: 'none', i18: 'Illustrious 18', i18fab4: 'I18 + Fab 4' }[settings().indexSet]}, dealing ${paceText(paceById(settings().pace))}. `,
         el('a', { href: '#/settings' }, 'Change in Settings'), '.')),
   );
 }
@@ -63,7 +64,8 @@ async function runTable(root, presetId, mode, query, navigate) {
   const s = await strategy();
   const de = rules.variant === 'de' ? await doubleExposure() : null;
   const st = settings();
-  const speed = st.dealSpeed || 1;
+  const cardMs = () => paceById(settings().pace).ms;   // read each time: it can be changed at the table
+  let lastAction = null;
   const indexSet = st.indexSet;
   const ramp = rampFor(rules);
   const rand = mulberry32(randomSeed());
@@ -115,6 +117,7 @@ async function runTable(root, presetId, mode, query, navigate) {
       el('span', {}, 'Plays ', el('b', { class: 'num' }, acc)),
       showCount ? el('span', {}, 'RC ', el('b', { class: 'num' }, fmtSigned(table.rc)), ' · TC ', el('b', { class: 'num' }, fmtSigned(table.tc))) : null,
       mode === 'practice' ? el('button', { class: 'btn small ghost', type: 'button', style: { minHeight: '28px', padding: '2px 10px' }, onclick: () => { showCount = !showCount; paintHud(); } }, showCount ? 'Hide count' : 'Peek count') : null,
+      mode === 'practice' ? el('button', { class: 'btn small ghost', type: 'button', title: `Dealing speed: ${paceText(paceById(settings().pace))}. Tap to change.`, style: { minHeight: '28px', padding: '2px 10px' }, onclick: () => { setSetting('pace', nextPace(settings().pace).id); paintHud(); } }, `⏱ ${(cardMs() / 1000).toFixed(1)}s`) : null,
     );
   }
 
@@ -128,7 +131,7 @@ async function runTable(root, presetId, mode, query, navigate) {
         const shownAll = hidden.length === 0;
         const v = cardsValue(h.cards);
         return el('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', outline: seat.me && active && table.activeHand === i && seat.hands.length > 1 ? '2px solid var(--gold)' : 'none', borderRadius: '8px', padding: '2px' } },
-          handEl(h.cards, { hidden, spread: false }),
+          handEl(h.cards, { hidden, spread: false, newest: table.last }),
           shownAll && h.cards.length ? el('span', { class: 'total-badge' }, `${v.soft && v.total < 21 ? 's' : ''}${v.total}`) : null,
           el('span', { class: 'bet' }, `${h.bet}u`),
           h.result ? el('span', { class: `outcome ${h.net > 0 ? 'win' : h.net < 0 ? 'lose' : 'push'}` }, h.result) : null);
@@ -143,7 +146,7 @@ async function runTable(root, presetId, mode, query, navigate) {
       el('div', { class: 'row between', style: { alignItems: 'flex-start' } },
         el('div', { class: 'shoe-mini' }, el('div', { style: { transform: 'scale(0.42)', transformOrigin: 'top left', width: '34px', height: '96px' } }, trayEl(rules.decks, table.discards, { label: '' }))),
         el('div', { class: 'dealer-zone' }, el('span', { class: 'label' }, 'Dealer'),
-          handEl(d.cards, { hidden: d.holeHidden ? [1] : [], spread: true }),
+          handEl(d.cards, { hidden: d.holeHidden ? [1] : [], spread: true, newest: table.last }),
           d.cards.length ? el('span', { class: 'total-badge' }, `${dv.soft && dv.total < 21 && !d.holeHidden ? 's' : ''}${dv.total}`) : el('span', { style: { height: '22px' } })),
         el('div', { style: { width: '34px' } })),
       el('div', { class: 'felt-msg' }, rules.variant === 'de' ? 'Double Exposure · ties lose · blackjack pays 1:1' : `Blackjack pays ${rules.bjPays === 1.5 ? '3 to 2' : '6 to 5'} · dealer ${rules.hitSoft17 ? 'hits' : 'stands on'} soft 17`),
@@ -166,7 +169,7 @@ async function runTable(root, presetId, mode, query, navigate) {
   // ---- the io the table calls ----
   const io = {
     update: paint,
-    pause: (kind) => sleep((kind === 'deal' ? 170 : kind === 'dealer' ? 420 : kind === 'action' ? 160 : 260) / speed),
+    pause: (kind) => sleep(pauseMs(kind, cardMs(), { mine: Boolean(table.activeSeat?.me), stood: lastAction === 'stand' || lastAction === 'surrender' })),
     bet: (seat) => {
       if (!seat.me) return Promise.resolve(1 + Math.floor(rand() * 3));
       return askBet();
@@ -198,7 +201,7 @@ async function runTable(root, presetId, mode, query, navigate) {
       const dealerRanks = table.dealer.cards.map((c) => c.v);
       if (!seat.me) {
         const res = de ? de.decideDE(ranks, dealerRanks, rules, { ...opts, indexSet: 'none' }) : s.decide(ranks, dealerRanks[0], rules, { ...opts, indexSet: 'none' });
-        return sleep(260 / speed).then(() => res.action);
+        return sleep(pauseMs('think', cardMs())).then(() => res.action);
       }
       return new Promise((resolve) => {
         const tc = decisionTc();
@@ -250,6 +253,9 @@ async function runTable(root, presetId, mode, query, navigate) {
       });
     },
   };
+
+  const ask = io.decide;
+  io.decide = async (...args) => { lastAction = await ask(...args); return lastAction; };
 
   // ---- betting ----
   function askBet() {
@@ -330,7 +336,7 @@ async function runTable(root, presetId, mode, query, navigate) {
         table.newShoe();
         paint();
         controls.replaceChildren(el('p', { class: 'felt-msg', style: { color: 'var(--muted)' } }, '🔀 The dealer shuffles. Count starts at 0.'));
-        await sleep(900 / speed);
+        await sleep(1200);
       }
       if (round >= nextCheck) {
         await countCheck('check');
@@ -347,7 +353,7 @@ async function runTable(root, presetId, mode, query, navigate) {
       paint();
       controls.replaceChildren(el('p', { class: 'felt-msg', style: { color: 'var(--muted)' } },
         !mine ? '' : mine.net > 0 ? `You win ${mine.net}u` : mine.net < 0 ? `You lose ${-mine.net}u` : 'Push'));
-      await sleep(1000 / speed);
+      await sleep(Math.max(1000, cardMs()));
       if (mode === 'test' && round >= TEST_ROUNDS) { endSession('done'); return; }
     }
   }

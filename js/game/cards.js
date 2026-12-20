@@ -48,10 +48,10 @@ export function makeShoe(decks, rand) {
   return shuffle(rand, out);
 }
 
-// Render one card. opts: { back, dim, deal, title }
+// Render one card. opts: { back, dim, deal, newest, title }
 export function cardEl(card, opts = {}) {
   if (opts.back || !card) {
-    return el('span', { class: `pcard back${opts.deal ? ' deal-in' : ''}`, role: 'img', 'aria-label': 'face-down card' });
+    return el('span', { class: `pcard back${opts.deal ? ' deal-in' : ''}${opts.newest ? ' newest' : ''}`, role: 'img', 'aria-label': 'face-down card' });
   }
   const c = typeof card === 'string' ? parseCard(card) : card;
   const face = c.r === 'J' || c.r === 'Q' || c.r === 'K';
@@ -59,6 +59,7 @@ export function cardEl(card, opts = {}) {
   if (RED.has(c.s)) cls.push('red');
   if (opts.dim) cls.push('dim');
   if (opts.deal) cls.push('deal-in');
+  if (opts.newest) cls.push('newest');
   const corner = (k) => el('span', { class: k }, el('span', { class: 'rk' }, c.r), el('span', { class: 'st' }, c.s));
   return el('span', { class: cls.join(' '), role: 'img', 'aria-label': spokenCard(c) },
     corner('tl'),
@@ -71,8 +72,18 @@ const SPOKEN_R = { A: 'Ace', J: 'Jack', Q: 'Queen', K: 'King' };
 const SPOKEN_S = { '♠': 'spades', '♥': 'hearts', '♦': 'diamonds', '♣': 'clubs' };
 export function spokenCard(c) { return `${SPOKEN_R[c.r] || c.r} of ${SPOKEN_S[c.s]}`; }
 
-// A row of overlapping cards. cards: UI cards or strings; hidden: indexes face down.
-export function handEl(cards, { hidden = [], spread = false, dealLast = false, cls = '' } = {}) {
+// Cards already shown sliding in: the table repaints as a whole, and a repaint
+// must not replay the animation.
+const arrived = new WeakSet();
+
+// A row of overlapping cards. cards: UI cards or strings; hidden: indexes face
+// down; newest: the card just dealt, outlined so the eye can follow the deal.
+export function handEl(cards, { hidden = [], spread = false, newest = null, cls = '' } = {}) {
   return el('div', { class: `hand${spread ? ' spread' : ''} ${cls}` },
-    cards.map((c, i) => cardEl(c, { back: hidden.includes(i), deal: dealLast && i === cards.length - 1 })));
+    cards.map((c, i) => {
+      const isNew = newest !== null && c === newest;
+      const deal = isNew && !arrived.has(c);
+      if (isNew) arrived.add(c);
+      return cardEl(c, { back: hidden.includes(i), newest: isNew, deal });
+    }));
 }

@@ -29,6 +29,10 @@ then `README.md` (user-facing: run, install, release).
 - `npm test`: 62 tests, about 30 s, deterministic.
 - Strings in `js/data/lessons.js` are single-quoted. A plain apostrophe written by a
   script breaks the file, so use ’. `test/content.test.mjs` catches it.
+- Dealing speed is seconds per card, in `js/game/pace.js`. No setting may deal a deck
+  faster than a trained counter can count one (25 s, `bja-countdown`);
+  `test/pace.test.mjs` checks it. The first version guessed (0.17 s a card at
+  "Normal") and the owner could not follow it. Don't tune a speed by feel.
 - A preview tab that isn't in front throttles timers to about 1 s, so the simulator
   looks slow there. That's not a bug.
 

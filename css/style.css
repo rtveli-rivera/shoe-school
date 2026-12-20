@@ -219,6 +219,7 @@ input[type="range"] { width: 100%; accent-color: var(--gold); }
 }
 .pcard.dim { filter: brightness(0.75); }
 .pcard.deal-in { animation: dealin .22s ease-out both; }
+.pcard.newest { outline: 3px solid var(--gold); outline-offset: 1px; }
 @keyframes dealin { from { transform: translate(30px, -40px) rotate(8deg); opacity: 0; } to { transform: none; opacity: 1; } }
 .hand { display: flex; align-items: flex-end; min-height: calc(var(--card-w) * 1.4); }
 .hand .pcard + .pcard { margin-left: calc(var(--card-w) * -0.55); }
@@ -393,3 +394,14 @@ a.cite:hover { color: var(--gold); border-color: var(--gold-2); }
 .modal table.chart th.rowh { width: 34px; padding-right: 4px; }
 .modal table.chart td { min-width: 0; padding: 5px 0; font-size: 12px; }
 @media (max-width: 420px) { .modal { padding: 14px 10px; } }
+
+/* the other players' cards: small, but every one has to be read and counted */
+.seat-row.others { --card-w: 48px; gap: 4px; }
+.others .seat { padding: 4px 2px; }
+.others .hand .pcard + .pcard { margin-left: calc(var(--card-w) * -0.6); }
+.others .pcard .tl { left: 5%; }
+.others .pcard .rk { font-size: calc(var(--card-w) * 0.36); }
+.others .pcard .br { display: none; }
+.others .pcard .mid { place-items: end center; padding-bottom: 6%; font-size: calc(var(--card-w) * 0.44); }
+.felt .felt-msg { font-size: 11px; letter-spacing: 0.4px; }
+@media (min-width: 640px) { .seat-row.others { --card-w: 64px; gap: 10px; } }

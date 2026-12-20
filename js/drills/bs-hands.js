@@ -10,11 +10,12 @@ import { actionButtons, choiceButtons, peekRow } from './common.js';
 import { showChartPeek } from '../game/peek.js';
 import { allowedSet } from './bs-flash.js';
 import { settings } from '../store.js';
+import { paceById, drillPauseMs } from '../game/pace.js';
 
 export function mount(stage, ctx) {
   const { rand, rules } = ctx;
   let alive = true;
-  const speed = settings().dealSpeed || 1;
+  const cardMs = paceById(settings().pace).ms;
   (async () => {
     const s = await strategy();
     const de = rules.variant === 'de' ? await doubleExposure() : null;
@@ -30,14 +31,14 @@ export function mount(stage, ctx) {
       const dv = cardsValue(d.cards.filter((_, i) => !(i === 1 && d.holeHidden)));
       felt.replaceChildren(
         el('div', { class: 'dealer-zone' }, el('span', { class: 'label' }, 'Dealer'),
-          handEl(d.cards, { hidden: d.holeHidden ? [1] : [], spread: true }),
+          handEl(d.cards, { hidden: d.holeHidden ? [1] : [], spread: true, newest: table.last }),
           d.cards.length ? el('span', { class: 'total-badge' }, d.holeHidden ? `${dv.total}` : `${dv.soft && dv.total < 21 ? 'soft ' : ''}${dv.total}`) : null),
         el('div', { class: 'seat-row me-zone', style: { marginTop: '14px' } },
           me.hands.map((h, i) => {
             const v = cardsValue(h.cards);
             const active = table.activeSeat === me && table.activeHand === i;
             return el('div', { class: `seat me${active && me.hands.length > 1 ? ' active' : ''}` },
-              handEl(h.cards, { spread: me.hands.length === 1 }),
+              handEl(h.cards, { spread: me.hands.length === 1, newest: table.last }),
               h.cards.length ? el('span', { class: 'total-badge' }, `${v.soft && v.total < 21 ? 'soft ' : ''}${v.total}${h.doubled ? ' ×2' : ''}`) : null,
               h.result ? el('span', { class: `outcome ${h.net > 0 ? 'win' : h.net < 0 ? 'lose' : 'push'}` }, h.result) : null);
           })));
@@ -46,7 +47,7 @@ export function mount(stage, ctx) {
     const io = {
       bet: async () => 1,
       update: draw,
-      pause: (kind) => sleep((kind === 'deal' ? 160 : kind === 'dealer' ? 380 : 120) / speed),
+      pause: (kind) => sleep(drillPauseMs(kind, cardMs)),
       insurance: () => new Promise((resolve) => {
         const opts = [{ label: 'Take insurance', value: true }, { label: 'No insurance', value: false }];
         const c = choiceButtons(opts, (val, i) => {
@@ -101,7 +102,7 @@ export function mount(stage, ctx) {
       const net = me.result || 0;
       controls.replaceChildren(el('p', { class: 'felt-msg', style: { color: 'var(--muted)' } },
         net > 0 ? `You win ${net} unit${net === 1 ? '' : 's'}` : net < 0 ? `You lose ${-net} unit${net === -1 ? '' : 's'}` : 'Push'));
-      await sleep(1100 / speed);
+      await sleep(cardMs);
     }
     if (alive) ctx.finish();
   })().catch((err) => { console.error(err); stage.replaceChildren(el('div', { class: 'feedback bad' }, `Something broke: ${err.message}`)); });

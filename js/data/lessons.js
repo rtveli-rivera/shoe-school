@@ -1240,7 +1240,7 @@ export const MODULES = [
           { t: 'h', text: 'Practice mode' },
           { t: 'p', md: 'Practice mode checks every bet, play and count the moment you make it, and tells you what was right. You can also peek at the count while you learn.' },
           { t: 'list', ordered: true, items: [
-            'Start slow, with one or two other players.',
+            'Start at the **Learning** speed (a card every 1.5 seconds), with one or two other players. The ⏱ button at the table changes the speed at any time.',
             'Turn off the count peek as soon as you can.',
             'Stuck on a hand? Tap **Hint** (or press ?) to see the strategy chart with your hand marked. That decision isn’t scored, and the hand goes into your flashcards. While you bet, **Hint** shows your bet ramp.',
             'Raise the speed and fill the table until it feels like a casino.',
