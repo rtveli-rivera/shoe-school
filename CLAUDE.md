@@ -67,5 +67,9 @@ and never print the password. If it's lost, new APKs can no longer install over 
   - not scored in the simulator, and hinted hands are fed to the flashcards;
   - a hint counts as a miss in drills;
   - never available in checkpoints or the test-out.
+- **Peek count** follows the same rule as Hint: what the app shows isn't scored. No
+  count check while the count is on screen, none scored if it was peeked at since
+  the last check (`js/game/countpeek.js`). Bets and plays stay scored.
+- **Running-count drill:** no faster than a deck in 24 s, checkpoints included.
 - **Publishing:** a new GitHub release only after the owner says yes. Pushing to
   `main` is the normal web deploy.

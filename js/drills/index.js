@@ -11,7 +11,7 @@ export const DRILLS = [
   { id: 'count-tags', module: 'm4', icon: '🏷️', title: 'Card tags', blurb: '+1, 0 or −1? Until you do not have to think.', items: 52 },
   { id: 'count-pairs', module: 'm4', icon: '👯', title: 'Count in pairs', blurb: 'Two cards at once. High and low cancel.', items: 40 },
   { id: 'deck-countdown', module: 'm4', icon: '⏱️', title: 'Deck countdown', blurb: 'Count down a whole deck against the clock. It must end at zero.', items: 1 },
-  { id: 'running-count', module: 'm4', icon: '🌊', title: 'Running count', blurb: 'Cards flash by at table speed. What is the count?', items: 10 },
+  { id: 'running-count', module: 'm4', icon: '🌊', title: 'Running count', blurb: 'Cards flash by in groups. What is the count?', items: 10 },
   { id: 'deck-estimation', module: 'm4', icon: '🗑️', title: 'Deck estimation', blurb: 'Read the discard tray: how many decks are left?', items: 15 },
   { id: 'true-count', module: 'm4', icon: '➗', title: 'True count', blurb: 'Running count ÷ decks left, rounded down, in your head.', items: 20 },
   { id: 'deviation-flash', module: 'm5', icon: '📈', title: 'Index plays', blurb: 'Same hand, different count. When do you break the chart?', items: 30 },

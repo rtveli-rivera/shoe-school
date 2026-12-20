@@ -634,7 +634,7 @@ export const MODULES = [
           { t: 'h', text: 'Insurance timing' },
           { t: 'p', md: 'When the dealer shows an ace, you\'re asked about insurance **before** anyone plays. Your count must already include every first-two card on the table and the dealer\'s ace.' },
           { t: 'pro', md: 'If a player at the table is chatting to you, you don\'t need to stop them. Hold the number, answer briefly, and look back at the cards. With practice you can talk and count at the same time; the simulator lets you practise it with other players at the table.' },
-          { t: 'drill', drill: 'running-count', params: { speed: 800, group: 2, length: 25 }, label: 'Running count at table speed' },
+          { t: 'drill', drill: 'running-count', params: { speed: 800, group: 2, length: 25 }, label: 'Running count at checkpoint speed' },
         ],
       },
       {
@@ -693,7 +693,7 @@ export const MODULES = [
       drill: 'running-count',
       params: { speed: 800, group: 2, length: 25 },
       pass: { accuracy: 0.9, items: 10 },
-      label: 'Running count at table speed: 10 rounds, 90% to pass',
+      label: 'Running count: 10 rounds, 90% to pass',
     },
   },
 
@@ -1209,9 +1209,9 @@ export const MODULES = [
     ],
     checkpoint: {
       drill: 'running-count',
-      params: { speed: 500, group: 2, length: 30 },
+      params: { speed: 800, group: 2, length: 30 },
       pass: { accuracy: 0.9, items: 10 },
-      label: 'Fast running count: 10 rounds at speed, 90% to pass',
+      label: 'Long running count: 10 rounds of about 30 cards, 90% to pass',
     },
   },
   // ======================================================================
@@ -1238,7 +1238,7 @@ export const MODULES = [
           ] },
           { t: 'p', md: 'In Settings you choose the game, how many other players sit with you, which index plays you use (none, the Illustrious 18, or the I18 plus the Fab 4), the dealing speed and your unit size.' },
           { t: 'h', text: 'Practice mode' },
-          { t: 'p', md: 'Practice mode checks every bet, play and count the moment you make it, and tells you what was right. You can also peek at the count while you learn.' },
+          { t: 'p', md: 'Practice mode checks every bet, play and count the moment you make it, and tells you what was right. You can also peek at the count while you learn: count checks stop while it\'s on screen, and a check isn\'t scored if you peeked since the last one.' },
           { t: 'list', ordered: true, items: [
             'Start at the **Learning** speed (a card every 1.5 seconds), with one or two other players. The ⏱ button at the table changes the speed at any time.',
             'Turn off the count peek as soon as you can.',

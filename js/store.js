@@ -16,7 +16,6 @@ const DEFAULT_STATE = () => ({
     indexSet: 'i18fab4',     // 'none' | 'i18' | 'i18fab4'
     seats: 3,                // other players at the simulator table
     pace: 'normal',          // dealing speed, see game/pace.js
-    showCount: false,        // simulator: show the running/true count while playing
     ramp: null,              // custom bet ramp, or null for the preset default
     unitSize: 25,            // dollars per betting unit (bankroll tools + simulator)
   },

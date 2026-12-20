@@ -15,6 +15,7 @@ import { actionButtons, choiceButtons } from '../drills/common.js';
 import { allowedSet } from '../drills/bs-flash.js';
 import { settings, setSetting, recordSim, recordCheckpoint, noteItem } from '../store.js';
 import { paceById, nextPace, paceText, pauseMs } from '../game/pace.js';
+import { CountPeek } from '../game/countpeek.js';
 import { presetById, rulesFor, describeRules } from '../engine/rules.js';
 import { trueCount } from '../engine/hilo.js';
 import { mulberry32, randomSeed } from '../engine/rng.js';
@@ -74,7 +75,7 @@ async function runTable(root, presetId, mode, query, navigate) {
   document.body.classList.add('fullscreen');
 
   let alive = true;
-  let showCount = mode === 'practice' && st.showCount;
+  const countPeek = new CountPeek();   // practice only: the running/true count on screen
   let lastBet = 1;
   let round = 0;          // rounds started (the HUD shows the one in play)
   let completed = 0;      // rounds finished (the summary counts these)
@@ -115,8 +116,8 @@ async function runTable(root, presetId, mode, query, navigate) {
       el('span', {}, 'Round ', el('b', { class: 'num' }, mode === 'test' ? `${round}/${TEST_ROUNDS}` : round)),
       el('span', {}, 'Result ', el('b', { class: 'num' }, `${fmtSigned(net)}u`)),
       el('span', {}, 'Plays ', el('b', { class: 'num' }, acc)),
-      showCount ? el('span', {}, 'RC ', el('b', { class: 'num' }, fmtSigned(table.rc)), ' · TC ', el('b', { class: 'num' }, fmtSigned(table.tc))) : null,
-      mode === 'practice' ? el('button', { class: 'btn small ghost', type: 'button', style: { minHeight: '28px', padding: '2px 10px' }, onclick: () => { showCount = !showCount; paintHud(); } }, showCount ? 'Hide count' : 'Peek count') : null,
+      countPeek.shown ? el('span', {}, 'RC ', el('b', { class: 'num' }, fmtSigned(table.rc)), ' · TC ', el('b', { class: 'num' }, fmtSigned(table.tc))) : null,
+      mode === 'practice' ? el('button', { class: 'btn small ghost', type: 'button', style: { minHeight: '28px', padding: '2px 10px' }, title: 'Count checks are not scored while you peek', onclick: () => { countPeek.toggle(); paintHud(); } }, countPeek.shown ? 'Hide count' : 'Peek count') : null,
       mode === 'practice' ? el('button', { class: 'btn small ghost', type: 'button', title: `Dealing speed: ${paceText(paceById(settings().pace))}. Tap to change.`, style: { minHeight: '28px', padding: '2px 10px' }, onclick: () => { setSetting('pace', nextPace(settings().pace).id); paintHud(); } }, `⏱ ${(cardMs() / 1000).toFixed(1)}s`) : null,
     );
   }
@@ -281,7 +282,7 @@ async function runTable(root, presetId, mode, query, navigate) {
         } else {
           stats.bets++;
           if (!ok) { stats.betErrors++; logMistake('bet', `Bet ${bet}u at TC ${fmtSigned(tc.est)}: the ramp says **${right}u**`); }
-          practiceNote(ok, ok ? `✓ Bet right for true count ${fmtSigned(tc.est)}.` : `✗ At true count ${fmtSigned(tc.est)} your ramp says **${right} unit${right > 1 ? 's' : ''}**.`);
+          practiceNote(ok, ok ? '✓ Bet right.' : `✗ At true count ${fmtSigned(tc.est)} your ramp says **${right} unit${right > 1 ? 's' : ''}**.`);
         }
         lastBet = bet;
         cur = { bet, tc: table.tcExact, net: 0, mistakes: [] };
@@ -310,20 +311,36 @@ async function runTable(root, presetId, mode, query, navigate) {
   }
 
   async function countCheck(reason) {
+    if (countPeek.skip()) {
+      if (reason === 'check') practiceNote(true, 'The count is on screen, so there is no count check. Hide it to be tested.');
+      return;
+    }
+    await askCount(reason);
+    countPeek.done();
+  }
+
+  // Score one answer, unless the count was peeked at. Returns the note's suffix.
+  function scoreCount(ok, text) {
+    if (countPeek.used) return false;
+    stats.counts++;
+    if (!ok) { stats.countErrors++; logMistake('count', text); }
+    return true;
+  }
+
+  async function askCount(reason) {
     const rc = table.rc;
     const tc = decisionTc();
     const a = await askNumber(reason === 'shuffle' ? 'Shuffle time. What was the final running count?' : 'Count check: what is the running count?');
     if (!alive) return;
-    stats.counts++;
     const okRc = a === rc;
-    if (!okRc) { stats.countErrors++; logMistake('count', `Running count was **${fmtSigned(rc)}**, you said ${fmtSigned(a)}`); }
-    if (reason === 'shuffle') { practiceNote(okRc, okRc ? '✓ Count right. New shoe: start again from 0.' : `✗ It was **${fmtSigned(rc)}**. New shoe: start again from 0.`); return; }
+    let scored = scoreCount(okRc, `Running count was **${fmtSigned(rc)}**, you said ${fmtSigned(a)}`);
+    const unscored = () => (scored ? '' : ' You peeked at the count, so it isn’t scored.');
+    if (reason === 'shuffle') { practiceNote(okRc, `${okRc ? '✓ Count right.' : `✗ It was **${fmtSigned(rc)}**.`}${unscored()} New shoe: start again from 0.`); return; }
     const b = await askNumber(`And the true count? (${table.decksLeftEstimate} deck${table.decksLeftEstimate === 1 ? '' : 's'} left: read the tray)`);
     if (!alive) return;
-    stats.counts++;
     const okTc = b === tc.est || b === tc.exact;
-    if (!okTc) { stats.countErrors++; logMistake('count', `True count was **${fmtSigned(tc.est)}**, you said ${fmtSigned(b)}`); }
-    practiceNote(okRc && okTc, `${okRc ? '✓' : '✗'} Running count ${fmtSigned(rc)} · ${okTc ? '✓' : '✗'} true count ${fmtSigned(tc.est)} (${table.decksLeftEstimate} decks left).`);
+    scored = scoreCount(okTc, `True count was **${fmtSigned(tc.est)}**, you said ${fmtSigned(b)}`) && scored;
+    practiceNote(okRc && okTc, `${okRc ? '✓' : '✗'} Running count ${fmtSigned(rc)} · ${okTc ? '✓' : '✗'} true count ${fmtSigned(tc.est)} (${table.decksLeftEstimate} decks left).${unscored()}`);
   }
 
   // ---- the session ----
@@ -431,6 +448,7 @@ async function runTable(root, presetId, mode, query, navigate) {
         el('span', {}, 'Bets on the ramp'), el('span', { class: 'v' }, show(stats.bets, stats.betErrors)),
         el('span', {}, 'Count checks'), el('span', { class: 'v' }, show(stats.counts, stats.countErrors)),
         el('span', {}, 'Overall'), el('span', { class: 'v' }, total ? fmtPct(overall * 100, 1) : '—'),
+        countPeek.unscored ? [el('span', {}, 'Count checks not scored'), el('span', { class: 'v' }, `${countPeek.unscored} (you peeked)`)] : null,
         stats.peeks || stats.betPeeks ? [el('span', {}, 'Hints used (not scored)'), el('span', { class: 'v' }, `${stats.peeks} play${stats.peeks === 1 ? '' : 's'} · ${stats.betPeeks} bet${stats.betPeeks === 1 ? '' : 's'}`)] : null)),
       peeked.length ? el('div', { class: 'card' },
         el('h3', { style: { marginTop: 0 } }, 'Hands you used a hint on'),

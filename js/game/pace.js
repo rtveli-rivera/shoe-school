@@ -26,6 +26,22 @@ export function nextPace(id) {
 
 export const paceText = (p) => `${(p.ms / 1000).toFixed(1)}s a card`;
 
+// The running-count drill. The fastest speed is the one its checkpoints use (two
+// cards every 0.92 s, a deck in 24 s), so you can practise at exactly that pace.
+export const FLASH_PACES = [
+  ...PACES.slice(0, 3),
+  { id: 'checkpoint', label: 'Checkpoint', ms: 460 },
+];
+
+// A flash is the time a group is up plus a short blank. Lessons give the time it
+// is up (`speed`); flashTotal adds the blank, flashTiming splits a total again.
+export const flashTotal = (speed) => speed + Math.min(120, speed / 5);
+export function flashTiming(total) {
+  const gap = Math.min(120, total / 6);
+  return { show: total - gap, gap };
+}
+export const deckSeconds = (total, group) => (total * 52) / group / 1000;
+
 // The multipliers saved by versions up to 0.1.3, by position on the old scale.
 export function paceFromOldSpeed(x) {
   return { 0.5: 'learning', 1: 'normal', 1.6: 'brisk', 2.5: 'pro' }[x] || 'normal';
