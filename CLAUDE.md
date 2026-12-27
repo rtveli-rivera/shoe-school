@@ -63,7 +63,9 @@ and never print the password. If it's lost, new APKs can no longer install over 
 - **No live win/loss graph at the table.** The session summary has the
   "Expected value (EV)" card instead: good bets, bad bets and mistakes add up to EV,
   plus "how the cards fell" = the result; then perfect play on the same cards and the
-  long-run figure. The result-vs-EV graph is on the all-sessions page (`#/results`).
+  long-run figure. The result-vs-EV graph
+  (two lines, no luck band: the owner wanted luck out of it) is under the EV card, round
+  by round, and on the all-sessions page (`#/results`), session by session.
   Say EV, not "worth" or "luck or skill": the owner found those confusing.
 - **💡 Hint** (the strategy chart with the hand marked, or the bet ramp while betting; key `?`; called "peek" in the code):
   - practice mode only;

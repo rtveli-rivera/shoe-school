@@ -35,7 +35,7 @@ export async function render(root) {
     el('div', { class: 'card' },
       el('h3', { style: { marginTop: 0 } }, 'Expected value and result, session by session'),
       sessionLegend(), box,
-      el('p', { class: 'faint', style: { fontSize: '12px', margin: '8px 0 0' } }, 'Steer by the orange line: it moves only with your bets and plays. The blue one also carries the luck of the cards. Sessions where you used hints or peeked at the count are included.')),
+      el('p', { class: 'faint', style: { fontSize: '12px', margin: '8px 0 0' } }, 'Steer by the orange line: it moves only with your bets and plays. The blue one also depends on how the cards fell. Sessions where you used hints or peeked at the count are included.')),
     el('div', { class: 'card' },
       el('h3', { style: { marginTop: 0 } }, 'When does skill outweigh luck?'),
       el('p', { style: { margin: 0 } }, n0

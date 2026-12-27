@@ -24,6 +24,7 @@ import { openGamePicker } from '../app.js';
 import { playGap, CLOSE_CALL, analyzeSession, longRunEv, swingText } from '../game/sessionvalue.js';
 import { peekButton, showChartPeek, showRampPeek } from '../game/peek.js';
 import { evCard } from '../game/evcard.js';
+import { sessionChart, sessionLegend } from '../game/linechart.js';
 
 const TEST_ROUNDS = 50;
 
@@ -234,7 +235,7 @@ async function runTable(root, presetId, mode, query, navigate) {
           const gap = same ? 0 : playGap(mistake, rules);
           const ok = same || (gap !== null && gap < CLOSE_CALL);
           if (didPeek) {
-            // assisted: not scored, but a wrong play still costs money (luck chart)
+            // assisted: not scored, but a wrong play still costs money (EV card)
             if (!ok) cur?.mistakes.push(mistake);
             practiceNote(ok, ok ? '✓ (hint used: not scored)' : `✗ **${ACTIONS[res.action].label}**. You used a hint, so it isn’t scored. Playing your choice.`);
             resolve(picked);
@@ -433,7 +434,28 @@ async function runTable(root, presetId, mode, query, navigate) {
       usd: { actual: actual * st.unitSize, expected: expected * st.unitSize, perfect: perfect * st.unitSize },
     });
     const two = rounds.some((r) => r.hands === 2);
-    return evCard(a, { unit: st.unitSize, twoHands: two, longRun: longRunEv(presetId, rules, ramp, safeHouseEdge(), { twoHands: two }), swing: swingText(a.totals.z) });
+    const card = evCard(a, { unit: st.unitSize, twoHands: two, longRun: longRunEv(presetId, rules, ramp, safeHouseEdge(), { twoHands: two }), swing: swingText(a.totals.z) });
+    return [card, graphCard(a.points)];
+  }
+
+  // Result and EV after every round. Only after the session: never at the table.
+  function graphCard(points) {
+    if (points.length < 3) return null;
+    const withInfo = points.map((p, i) => {
+      const r = rounds[i - 1];
+      if (!r) return p;
+      const bet = r.hands === 2 ? `2 × ${r.bet / 2}u` : `${r.bet}u`;
+      const how = r.net > 0 ? `won ${r.net}u` : r.net < 0 ? `lost ${-r.net}u` : 'push';
+      const wrong = r.mistakes.length ? ` · ${r.mistakes.length} mistake${r.mistakes.length > 1 ? 's' : ''}` : '';
+      return { ...p, info: `This round: bet ${bet} at true count ${fmtSigned(Math.floor(r.tc))}, ${how}${wrong}` };
+    });
+    const box = el('div');
+    // drawn once the card is on screen: it needs the card's real width
+    requestAnimationFrame(() => box.replaceChildren(sessionChart(withInfo, { width: Math.min(box.clientWidth || 320, 720), height: 230 })));
+    return el('div', { class: 'card' },
+      el('h3', { style: { marginTop: 0 } }, 'Your session, round by round'),
+      sessionLegend(), box,
+      el('p', { class: 'faint', style: { fontSize: '12px', margin: '8px 0 0' } }, 'Blue is what you won or lost so far. Orange is what your bets and plays earn on average: it rises when you bet with an edge, sinks slowly while the house has the edge, and drops when you make a mistake.'));
   }
 
   // percent; only used where tcedges.js has no table (Double Exposure, custom rules)

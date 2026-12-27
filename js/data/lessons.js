@@ -1257,7 +1257,7 @@ export const MODULES = [
           ] },
           { t: 'pro', md: 'Short, sharp sessions beat long, sloppy ones. Two shoes a day at full concentration will do more for you than an evening of half-attention.' },
           { t: 'h', text: 'Your expected value' },
-          { t: 'p', md: 'There is no running score while you play: watching your stack go up and down only pulls your eyes off the cards. When you leave the table, the summary shows your **expected value (EV)**: what your bets and plays earn on average. Each bet counts for its size times your edge at that count, and every mistake is subtracted at its real cost.' },
+          { t: 'p', md: 'There is no running score while you play: watching your stack go up and down only pulls your eyes off the cards. When you leave the table, the summary shows your **expected value (EV)**: what your bets and plays earn on average. A graph under it shows your result and your EV after every round. Each bet counts for its size times your edge at that count, and every mistake is subtracted at its real cost.' },
           { t: 'p', md: 'Your EV plus **how the cards fell** makes your result. Bet 12 units with a 2% edge and that bet is worth about a quarter of a unit, win or lose. If it wins, the rest of the 12 is the cards being kind.' },
           { t: 'tip', md: 'Compare your EV with the **perfect play** line: that gap is what you can improve. Never judge a session by the money.' },
           { t: 'drill', drill: 'casino', params: { mode: 'practice' }, label: 'Open the simulator in practice mode' },

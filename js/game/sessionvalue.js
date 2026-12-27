@@ -94,6 +94,7 @@ export function mistakeCost(m, rules) {
 export function analyzeSession(rounds, { presetId, rules, houseEdge = 0.5 }) {
   let actual = 0, goodBets = 0, badBets = 0, perfect = 0, mistakeSum = 0, varSum = 0;
   const costly = [];
+  const points = [{ round: 0, actual: 0, expected: 0 }];   // running totals, for the graph
   rounds.forEach((r, i) => {
     const edge = edgeAt(presetId, r.tc, houseEdge);
     const ideal = r.ideal ?? r.bet;
@@ -108,6 +109,7 @@ export function analyzeSession(rounds, { presetId, rules, houseEdge = 0.5 }) {
       mistakeSum += cost;
       if (cost > 0) costly.push({ round: i + 1, text: m.text || 'playing mistake', cost });
     }
+    points.push({ round: i + 1, actual, expected: goodBets + badBets - mistakeSum });
   });
   const betValue = goodBets + badBets;
   const expected = betValue - mistakeSum;
@@ -115,6 +117,7 @@ export function analyzeSession(rounds, { presetId, rules, houseEdge = 0.5 }) {
   const luck = actual - expected;
   return {
     rounds: rounds.length,
+    points,
     costly: costly.sort((a, b) => b.cost - a.cost),
     totals: { actual, expected, perfect, goodBets, badBets, betValue, offRamp: betValue - perfect, mistakeCost: mistakeSum, luck, sd, z: sd ? luck / sd : 0 },
   };

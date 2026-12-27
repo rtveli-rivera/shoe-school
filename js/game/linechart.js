@@ -1,9 +1,8 @@
-// linechart.js — your result vs your expected value, session by session, with
-// the normal range of luck (±1 and ±2 standard deviations) around the EV.
+// linechart.js — your result and your expected value as two running lines,
+// round by round or session by session. No luck band: the owner asked for it out.
 //
-// Chart rules (as barchart.js): one axis, 2px lines, a ~10% wash for the band,
-// recessive grid, text in text colours, a legend plus direct end labels, and a
-// crosshair + tooltip on hover and tap. Colours: the validated categorical
+// Chart rules (as barchart.js): one axis, 2px lines, recessive grid, text in text colours, a legend plus direct end labels, and a
+// crosshair + readout under the graph on hover and tap. Colours: the validated categorical
 // slots 1 and 2 (blue, orange) checked against this app's surface.
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -25,7 +24,7 @@ function niceStep(range, target = 4) {
 
 const signed = (v, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
 
-// points: [{ round, actual, expected, sd }], starting at 0.
+// points: [{ round, actual, expected, info? }], starting at 0; info: a line for the readout.
 // opts: { width, height, step: what one point is ('round' | 'session') }
 export function sessionChart(points, opts = {}) {
   const width = Math.max(300, Math.floor(opts.width || 600));
@@ -38,8 +37,8 @@ export function sessionChart(points, opts = {}) {
 
   let lo = 0, hi = 0;
   for (const p of points) {
-    lo = Math.min(lo, p.actual, p.expected - 2 * p.sd);
-    hi = Math.max(hi, p.actual, p.expected + 2 * p.sd);
+    lo = Math.min(lo, p.actual, p.expected);
+    hi = Math.max(hi, p.actual, p.expected);
   }
   if (hi - lo < 4) { hi += 2; lo -= 2; }
   const step = niceStep(hi - lo);
@@ -49,9 +48,8 @@ export function sessionChart(points, opts = {}) {
   const y = (v) => m.top + ph - ((v - lo) / (hi - lo)) * ph;
 
   const wrap = document.createElement('div');
-  wrap.style.position = 'relative';
   const svg = svgEl('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'img',
-    'aria-label': 'Your running result compared with your expected value, with the normal range of luck' });
+    'aria-label': 'Your running result compared with your expected value' });
   svg.style.maxWidth = '100%';
   svg.style.display = 'block';
 
@@ -72,15 +70,6 @@ export function sessionChart(points, opts = {}) {
   const ax = svgEl('text', { x: m.left - 6, y: 11, 'text-anchor': 'end', 'font-size': 10, fill: TEXT });
   ax.textContent = 'units';
   svg.append(ax);
-
-  // luck bands around the expected line (±2 SD lighter, ±1 SD darker)
-  const band = (k, opacity) => {
-    const top = points.map((p) => `${x(p.round)},${y(p.expected + k * p.sd)}`);
-    const bot = points.slice().reverse().map((p) => `${x(p.round)},${y(p.expected - k * p.sd)}`);
-    svg.append(svgEl('polygon', { points: [...top, ...bot].join(' '), fill: EXPECTED, 'fill-opacity': opacity }));
-  };
-  band(2, 0.07);
-  band(1, 0.12);
 
   const line = (key, color, dash) => svg.append(svgEl('polyline', {
     points: points.map((p) => `${x(p.round)},${y(p[key])}`).join(' '),
@@ -110,12 +99,15 @@ export function sessionChart(points, opts = {}) {
   const dotE = svgEl('circle', { r: 4.5, fill: EXPECTED, stroke: '#132a20', 'stroke-width': 2, visibility: 'hidden' });
   svg.append(cross, dotE, dotA);
   const tip = document.createElement('div');
+  // below the graph, not over it: on a phone a floating box hides the lines
   Object.assign(tip.style, {
-    position: 'absolute', pointerEvents: 'none', background: '#1a3529', border: '1px solid #2a4a3b', borderRadius: '8px',
-    padding: '6px 9px', fontSize: '12px', color: '#eef4ef', whiteSpace: 'nowrap', display: 'none', zIndex: 2, lineHeight: 1.45,
-    boxShadow: '0 4px 12px rgba(0,0,0,.4)',
+    background: '#1a3529', border: '1px solid #2a4a3b', borderRadius: '8px', padding: '6px 10px', marginTop: '6px',
+    fontSize: '13px', color: '#eef4ef', lineHeight: 1.5, boxSizing: 'border-box',
+    minHeight: `calc(${(points.some((p) => p.info) ? 4 : 2) * 1.5}em + 14px)`,   // room for the longest text, so the page never jumps
   });
+  tip.textContent = `Tap or slide along the graph to see each ${stepName}.`;
   const hit = svgEl('rect', { x: m.left, y: m.top, width: pw, height: ph, fill: 'transparent' });
+  hit.style.touchAction = 'pan-y';   // slide sideways to read, up and down still scrolls
   const show = (evt) => {
     const rect = svg.getBoundingClientRect();
     const scale = width / rect.width;
@@ -128,26 +120,24 @@ export function sessionChart(points, opts = {}) {
     dotE.setAttribute('cx', cx); dotE.setAttribute('cy', y(p.expected)); dotE.setAttribute('visibility', 'visible');
     tip.innerHTML = '';
     const row = (color, label, v) => {
-      const d = document.createElement('div');
+      const d = document.createElement('span');
+      d.style.marginRight = '14px';
       d.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:6px"></span>${label} <b>${signed(v)}u</b>`;
       return d;
     };
     const head = document.createElement('div');
     head.style.color = TEXT;
     head.textContent = r === 0 ? 'Start' : `After ${stepName} ${r}`;
-    const range = document.createElement('div');
-    range.style.color = TEXT;
-    range.textContent = `Normal luck: ${signed(p.expected - p.sd)} to ${signed(p.expected + p.sd)}u`;
-    tip.append(head, row(ACTUAL, 'Result', p.actual), row(EXPECTED, 'EV', p.expected), range);
-    tip.style.display = 'block';
-    const left = (cx / scale) + 12 + tip.offsetWidth > rect.width ? (cx / scale) - tip.offsetWidth - 12 : (cx / scale) + 12;
-    tip.style.left = `${Math.max(0, left)}px`;
-    tip.style.top = `${m.top / scale}px`;
+    tip.append(head, row(ACTUAL, 'Result', p.actual), row(EXPECTED, 'EV', p.expected));
+    if (p.info) {
+      const info = document.createElement('div');
+      Object.assign(info.style, { color: TEXT });
+      info.textContent = p.info;
+      tip.append(info);
+    }
   };
-  const hide = () => { tip.style.display = 'none'; [cross, dotA, dotE].forEach((e) => e.setAttribute('visibility', 'hidden')); };
   hit.addEventListener('pointermove', show);
   hit.addEventListener('pointerdown', show);
-  hit.addEventListener('pointerleave', hide);
   svg.append(hit);
 
   wrap.append(svg, tip);
@@ -161,11 +151,8 @@ export function sessionLegend() {
     s.innerHTML = `<svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="21" y2="4" stroke="${color}" stroke-width="2" ${dashed ? 'stroke-dasharray="5 4"' : ''} stroke-linecap="round"/></svg>${text}`;
     return s;
   };
-  const band = document.createElement('span');
-  band.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
-  band.innerHTML = `<span style="display:inline-block;width:18px;height:10px;border-radius:2px;background:${EXPECTED};opacity:.25"></span>Normal luck`;
   const box = document.createElement('div');
   box.style.cssText = `display:flex;flex-wrap:wrap;gap:4px 0;font-size:13px;color:${TEXT};margin:4px 0 8px`;
-  box.append(item(ACTUAL, 'Your result'), item(EXPECTED, 'Your expected value (EV)', true), band);
+  box.append(item(ACTUAL, 'Your result'), item(EXPECTED, 'Your expected value (EV)', true));
   return box;
 }

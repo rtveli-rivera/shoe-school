@@ -117,3 +117,16 @@ test('swing texts', () => {
   assert.match(swingText(-1.5), /unlucky, but nothing unusual: about 1 time in 15 /);
   assert.match(swingText(2.5), /very lucky: only about 1 time in 1\d\d /);
 });
+
+test('graph points: one per round, from 0 to the session totals', () => {
+  const rounds = [
+    { bet: 1, tc: 0, net: -1, mistakes: [] },
+    { bet: 8, tc: 4.5, net: 16, mistakes: [{ kind: 'play', table: 'hard', row: '11', up: 6, decks: 3, bet: 8, chosen: 'stand', right: 'double', tc: 4.5 }] },
+    { bet: 6, hands: 2, tc: 3, net: 0, mistakes: [] },
+  ];
+  const { points, totals } = analyzeSession(rounds, { presetId: 'shoe-6d-h17', rules: rulesFor('shoe-6d-h17') });
+  assert.deepEqual(points.map((p) => [p.round, p.actual]), [[0, 0], [1, -1], [2, 15], [3, 15]]);
+  assert.ok(Math.abs(points[3].expected - totals.expected) < 1e-12);
+  assert.ok(points[2].expected < points[1].expected, 'a mistake pulls EV down');
+  assert.ok(points[3].expected > points[2].expected, 'a bet with an edge lifts it');
+});
