@@ -1,5 +1,5 @@
-// linechart.js — the session chart: your result vs what your play was worth,
-// with the normal-luck band (±1 and ±2 standard deviations) around the latter.
+// linechart.js — your result vs your expected value, session by session, with
+// the normal range of luck (±1 and ±2 standard deviations) around the EV.
 //
 // Chart rules (as barchart.js): one axis, 2px lines, a ~10% wash for the band,
 // recessive grid, text in text colours, a legend plus direct end labels, and a
@@ -25,11 +25,12 @@ function niceStep(range, target = 4) {
 
 const signed = (v, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
 
-// points: [{ round, actual, expected, sd }], starting at round 0.
-// opts: { width, height, unitLabel: 'u', money: (units) => '$…' | null }
+// points: [{ round, actual, expected, sd }], starting at 0.
+// opts: { width, height, step: what one point is ('round' | 'session') }
 export function sessionChart(points, opts = {}) {
   const width = Math.max(300, Math.floor(opts.width || 600));
   const height = opts.height || 230;
+  const stepName = opts.step || 'round';
   const m = { top: 24, right: 46, bottom: 34, left: 44 };
   const pw = width - m.left - m.right;
   const ph = height - m.top - m.bottom;
@@ -50,7 +51,7 @@ export function sessionChart(points, opts = {}) {
   const wrap = document.createElement('div');
   wrap.style.position = 'relative';
   const svg = svgEl('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'img',
-    'aria-label': 'Your result each round compared with what your play was worth, with the normal range of luck' });
+    'aria-label': 'Your running result compared with your expected value, with the normal range of luck' });
   svg.style.maxWidth = '100%';
   svg.style.display = 'block';
 
@@ -64,8 +65,8 @@ export function sessionChart(points, opts = {}) {
   }
   // x labels: start, middle, end
   for (const r of [...new Set([0, Math.round(n / 2), n])]) {
-    const t = svgEl('text', { x: x(r), y: height - m.bottom + 16, 'text-anchor': r === 0 ? 'start' : r === n ? 'end' : 'middle', 'font-size': 11, fill: TEXT });
-    t.textContent = r === 0 ? 'start' : `round ${r}`;
+    const t = svgEl('text', { x: x(r), y: height - m.bottom + 16, 'text-anchor': r === 0 ? 'start' : r === n && n > 1 ? 'end' : 'middle', 'font-size': 11, fill: TEXT });
+    t.textContent = r === 0 ? 'start' : `${stepName} ${r}`;
     svg.append(t);
   }
   const ax = svgEl('text', { x: m.left - 6, y: 11, 'text-anchor': 'end', 'font-size': 10, fill: TEXT });
@@ -125,20 +126,19 @@ export function sessionChart(points, opts = {}) {
     cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
     dotA.setAttribute('cx', cx); dotA.setAttribute('cy', y(p.actual)); dotA.setAttribute('visibility', 'visible');
     dotE.setAttribute('cx', cx); dotE.setAttribute('cy', y(p.expected)); dotE.setAttribute('visibility', 'visible');
-    const money = opts.money ? (v) => ` (${opts.money(v)})` : () => '';
     tip.innerHTML = '';
     const row = (color, label, v) => {
       const d = document.createElement('div');
-      d.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:6px"></span>${label} <b>${signed(v)}u</b>${money(v)}`;
+      d.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:6px"></span>${label} <b>${signed(v)}u</b>`;
       return d;
     };
     const head = document.createElement('div');
     head.style.color = TEXT;
-    head.textContent = r === 0 ? 'Start' : `After round ${r}`;
+    head.textContent = r === 0 ? 'Start' : `After ${stepName} ${r}`;
     const range = document.createElement('div');
     range.style.color = TEXT;
     range.textContent = `Normal luck: ${signed(p.expected - p.sd)} to ${signed(p.expected + p.sd)}u`;
-    tip.append(head, row(ACTUAL, 'You', p.actual), row(EXPECTED, 'Play worth', p.expected), range);
+    tip.append(head, row(ACTUAL, 'Result', p.actual), row(EXPECTED, 'EV', p.expected), range);
     tip.style.display = 'block';
     const left = (cx / scale) + 12 + tip.offsetWidth > rect.width ? (cx / scale) - tip.offsetWidth - 12 : (cx / scale) + 12;
     tip.style.left = `${Math.max(0, left)}px`;
@@ -166,6 +166,6 @@ export function sessionLegend() {
   band.innerHTML = `<span style="display:inline-block;width:18px;height:10px;border-radius:2px;background:${EXPECTED};opacity:.25"></span>Normal luck`;
   const box = document.createElement('div');
   box.style.cssText = `display:flex;flex-wrap:wrap;gap:4px 0;font-size:13px;color:${TEXT};margin:4px 0 8px`;
-  box.append(item(ACTUAL, 'Your result'), item(EXPECTED, 'What your play was worth', true), band);
+  box.append(item(ACTUAL, 'Your result'), item(EXPECTED, 'Your expected value (EV)', true), band);
   return box;
 }

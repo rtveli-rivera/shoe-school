@@ -1,5 +1,5 @@
 // app.js — the shell: hash router, the game-rules chip, offline updates.
-const APP_VERSION = '0.1.5';
+const APP_VERSION = '0.1.6';
 export { APP_VERSION };
 
 import { el, clear, modal } from './ui.js';
@@ -16,6 +16,7 @@ const ROUTES = {
   charts: () => import('./views/charts.js'),
   more: () => import('./views/more.js'),
   tools: () => import('./views/tools.js'),
+  results: () => import('./views/results.js'),
   glossary: () => import('./views/glossary.js'),
   settings: () => import('./views/settings.js'),
   about: () => import('./views/about.js'),

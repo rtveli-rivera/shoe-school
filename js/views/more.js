@@ -6,6 +6,7 @@ import { getState } from '../store.js';
 export async function render(root) {
   const sim = getState().sim;
   const links = [
+    ['#/results', '📈', 'All your sessions', 'Your expected value and your real results in the casino simulator, added up.'],
     ['#/tools', '🧮', 'Bankroll & risk', 'Bet ramps, win rate, risk of ruin and hours to the long run, simulated for your game.'],
     ['#/glossary', '📖', 'Glossary', 'Every term from “hole card” to “N0”.'],
     ['#/settings', '⚙️', 'Settings', 'Your game, index set, table speed, backup and reset.'],

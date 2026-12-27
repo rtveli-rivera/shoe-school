@@ -70,6 +70,7 @@ export function simulate(opts) {
   for (let n = 0; n < rounds; n++) {
     if (pos >= cut || shoe.length - pos < 20) { reshuffle(); shoes++; }
     const tc = tcOf();
+    const exact = rc / Math.max(0.5, (shoe.length - pos) / 52);
     const bet = wongOut !== null && tc < wongOut ? 0 : ramp(tc);
     const res = playRound();               // a sat-out round still uses up cards (the other players)
     if (onProgress && n % progressEvery === 0) onProgress(n / rounds);
@@ -78,8 +79,8 @@ export function simulate(opts) {
     played++; sumWin += win; sumSq += win * win; sumBet += bet;
     const key = Math.max(-10, Math.min(10, tc));
     let row = byTc.get(key);
-    if (!row) { row = { n: 0, win: 0, sq: 0 }; byTc.set(key, row); }
-    row.n++; row.win += res; row.sq += res * res;
+    if (!row) { row = { n: 0, win: 0, sq: 0, tc: 0 }; byTc.set(key, row); }
+    row.n++; row.win += res; row.sq += res * res; row.tc += exact;
   }
 
   // One round for one unit; returns the result in units of the initial bet.
@@ -175,7 +176,7 @@ export function simulate(opts) {
   const tcRows = [...byTc.entries()].sort((a, b) => a[0] - b[0]).map(([tc, r]) => {
     const m = r.win / r.n;
     const sd = Math.sqrt(Math.max(0, r.sq / r.n - m * m));
-    return { tc, freq: r.n / Math.max(1, played), n: r.n, edge: m, se: sd / Math.sqrt(r.n) };
+    return { tc, freq: r.n / Math.max(1, played), n: r.n, edge: m, meanTc: r.tc / r.n, se: sd / Math.sqrt(r.n) };
   });
   return {
     rounds, played, satOut: sat, shoes, hands,

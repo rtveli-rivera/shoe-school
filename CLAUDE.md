@@ -19,6 +19,7 @@ then `README.md` (user-facing: run, install, release).
 - Never hand-edit the generated files. Regenerate them instead:
   - `js/data/charts.js`: `npm run build:charts` after changing the engine or presets;
   - `js/data/tcedges.js`: `node scripts/build-tcedges.mjs`;
+  - `js/data/tcfreq.js`: `node scripts/build-tcfreq.mjs`;
   - `js/data/sources.js`: `node scripts/build-sources.mjs` after editing `docs/SOURCES.md`.
 - No copying of Blackjack Apprenticeship text or branding. Facts and indices are fine.
 
@@ -60,8 +61,10 @@ and never print the password. If it's lost, new APKs can no longer install over 
 - **Extras:** the casino simulator, the bankroll tools, and casino survival.
   No streaks or gamification.
 - **No live win/loss graph at the table.** The session summary has the
-  "Luck or skill?" chart instead (result vs. what the play was worth, inside a
-  normal-luck band).
+  "Expected value (EV)" card instead: good bets, bad bets and mistakes add up to EV,
+  plus "how the cards fell" = the result; then perfect play on the same cards and the
+  long-run figure. The result-vs-EV graph is on the all-sessions page (`#/results`).
+  Say EV, not "worth" or "luck or skill": the owner found those confusing.
 - **💡 Hint** (the strategy chart with the hand marked, or the bet ramp while betting; key `?`; called "peek" in the code):
   - practice mode only;
   - not scored in the simulator, and hinted hands are fed to the flashcards;

@@ -13,7 +13,7 @@ import { strategy, doubleExposure, ACTIONS, CODE_TEXT } from '../game/shared.js'
 import { rampFor, unitsFor } from '../game/ramps.js';
 import { actionButtons, choiceButtons } from '../drills/common.js';
 import { allowedSet } from '../drills/bs-flash.js';
-import { settings, setSetting, recordSim, recordCheckpoint, noteItem } from '../store.js';
+import { settings, setSetting, recordSim, recordCheckpoint, recordEvSession, noteItem } from '../store.js';
 import { paceById, nextPace, paceText, pauseMs } from '../game/pace.js';
 import { CountPeek } from '../game/countpeek.js';
 import { presetById, rulesFor, describeRules } from '../engine/rules.js';
@@ -21,9 +21,9 @@ import { trueCount } from '../engine/hilo.js';
 import { mulberry32, randomSeed } from '../engine/rng.js';
 import { loadLessons } from '../game/content.js';
 import { openGamePicker } from '../app.js';
-import { analyzeSession, luckVerdict } from '../game/sessionvalue.js';
+import { analyzeSession, longRunEv, swingText } from '../game/sessionvalue.js';
 import { peekButton, showChartPeek, showRampPeek } from '../game/peek.js';
-import { sessionChart, sessionLegend, ACTUAL, EXPECTED } from '../game/linechart.js';
+import { evCard } from '../game/evcard.js';
 
 const TEST_ROUNDS = 50;
 
@@ -85,7 +85,7 @@ async function runTable(root, presetId, mode, query, navigate) {
   const canPeek = mode === 'practice';
   const peeked = [];       // { round, text, key } for the summary and the flashcards
   const mistakes = [];
-  // per finished round, for the luck-vs-skill chart: { bet, tc, net, mistakes }
+  // per finished round, for the EV card: { bet, ideal, betText, tc, net, mistakes }
   const rounds = [];
   let cur = null;          // the round in play
   const where = () => ({ tc: table.tcExact, decks: table.decksLeftExact });
@@ -189,7 +189,7 @@ async function runTable(root, presetId, mode, query, navigate) {
           if (!ok) {
             stats.insuranceErrors++;
             logMistake('insurance', `Insurance at TC ${fmtSigned(tc.est)}: should ${right ? 'take' : 'decline'}`);
-            cur?.mistakes.push({ kind: 'insurance', took: val, bet: seat.hands[0].bet, ...where() });
+            cur?.mistakes.push({ text: `${val ? 'took' : 'declined'} insurance at true count ${fmtSigned(tc.est)}`, kind: 'insurance', took: val, bet: seat.hands[0].bet, ...where() });
           }
           practiceNote(ok, ok ? '✓ Insurance decision right.' : `✗ At true count ${fmtSigned(tc.est)} you should **${right ? 'take' : 'decline'}** insurance (take it at +3 or more).`);
           resolve(val);
@@ -219,7 +219,7 @@ async function runTable(root, presetId, mode, query, navigate) {
           if (didPeek) {
             // assisted: not scored, but a wrong play still costs money (luck chart)
             if (!ok) cur?.mistakes.push({
-              kind: 'play', table: res.table, row: res.row, col: res.col, up: dealerRanks[0],
+              text: `${handText}: you ${ACTIONS[picked].label.toLowerCase()}, right is ${ACTIONS[res.action].label.toLowerCase()}`, kind: 'play', table: res.table, row: res.row, col: res.col, up: dealerRanks[0],
               chosen: picked, right: res.action, bet: hand.bet, chart: de ? de.getDEChart(rules) : null, ...where(),
             });
             practiceNote(ok, ok ? '✓ (hint used: not scored)' : `✗ **${ACTIONS[res.action].label}**. You used a hint, so it isn’t scored. Playing your choice.`);
@@ -232,7 +232,7 @@ async function runTable(root, presetId, mode, query, navigate) {
             const why = res.source === 'deviation' ? ` (index play: ${res.deviation?.label || 'deviation'})` : ` (chart: ${CODE_TEXT[res.code] || res.code})`;
             logMistake('play', `${cardsValue(hand.cards).soft ? 'soft ' : ''}${cardsValue(hand.cards).total} vs ${dealerRanks[0] === 1 ? 'A' : dealerRanks[0]} at TC ${fmtSigned(tc.est)}: you ${ACTIONS[picked].label.toLowerCase()}, right is **${ACTIONS[res.action].label}**${why}`);
             cur?.mistakes.push({
-              kind: 'play', table: res.table, row: res.row, col: res.col, up: dealerRanks[0],
+              text: `${handText}: you ${ACTIONS[picked].label.toLowerCase()}, right is ${ACTIONS[res.action].label.toLowerCase()}`, kind: 'play', table: res.table, row: res.row, col: res.col, up: dealerRanks[0],
               chosen: picked, right: res.action, bet: hand.bet, chart: de ? de.getDEChart(rules) : null, ...where(),
             });
             practiceNote(false, `✗ **${ACTIONS[res.action].label}**${why}. Playing your choice.`);
@@ -285,7 +285,7 @@ async function runTable(root, presetId, mode, query, navigate) {
           practiceNote(ok, ok ? '✓ Bet right.' : `✗ At true count ${fmtSigned(tc.est)} your ramp says **${right} unit${right > 1 ? 's' : ''}**.`);
         }
         lastBet = bet;
-        cur = { bet, tc: table.tcExact, net: 0, mistakes: [] };
+        cur = { bet, ideal: ok ? bet : right, betText: `bet ${bet}u at true count ${fmtSigned(tc.est)}, your ramp says ${right}u`, tc: table.tcExact, net: 0, mistakes: [] };
         resolve(bet);
       };
       const onKey = (e) => { if (document.querySelector('.modal-back')) return; if (e.key === 'Enter') { e.preventDefault(); deal(); } };
@@ -375,34 +375,19 @@ async function runTable(root, presetId, mode, query, navigate) {
     }
   }
 
-  // Result vs what the play was worth, with the normal range of luck around it.
-  function luckCard() {
-    if (rounds.length < 2) return null;
-    const { points, totals: t } = analyzeSession(rounds, { presetId, rules, houseEdge: safeHouseEdge() });
-    const usd = (u) => `${u < 0 ? '−' : ''}$${Math.abs(u * st.unitSize).toFixed(Math.abs(u * st.unitSize) < 100 ? 2 : 0)}`;
-    const u1 = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}u`;
-    const tile = (label, value, sub, color) => el('div', { class: 'card tight', style: { marginBottom: 0 } },
-      el('div', { class: 'muted', style: { fontSize: '13px' } },
-        color ? el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: color, marginRight: '6px' } }) : null, label),
-      el('div', { class: 'num', style: { fontSize: '22px', fontWeight: 800 } }, value),
-      el('div', { class: 'faint', style: { fontSize: '12px' } }, sub));
-    const chartBox = el('div');
-    const box = el('div', { class: 'card' },
-      el('h3', { style: { marginTop: 0 } }, 'Luck or skill?'),
-      el('div', { class: 'grid2', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', marginBottom: '12px' } },
-        tile('Your result', u1(t.actual), usd(t.actual), ACTUAL),
-        tile('Your play was worth', u1(t.expected), `bets ${u1(t.betValue)} · mistakes −${Math.abs(t.mistakeCost).toFixed(1)}u`, EXPECTED),
-        tile('Luck', u1(t.luck), `normal range ±${t.sd.toFixed(0)}u`)),
-      el('p', { style: { margin: '0 0 8px' } }, `Your luck this session was ${luckVerdict(t.z)}.`),
-      sessionLegend(), chartBox,
-      el('p', { class: 'faint', style: { fontSize: '12px', margin: '8px 0 0' } },
-        '“Worth” is each bet times the edge at the count you bet at, minus what each mistake cost at its count, both from the strategy engine. The shaded band is ordinary luck (one and two standard deviations). Over a few hundred rounds luck is far bigger than skill; that is why counters judge themselves by accuracy, not results.'));
-    // the chart needs the card's real width, so draw it once the card is on screen
-    requestAnimationFrame(() => {
-      const w = Math.min(chartBox.clientWidth || 320, 720);
-      chartBox.replaceChildren(sessionChart(points, { width: w, height: 230, money: usd }));
+  // The session's EV; saved once, also when the student walks away without
+  // pressing "Leave table".
+  let saved = false;
+  function finishEv() {
+    if (saved || !rounds.length) return null;
+    saved = true;
+    const a = analyzeSession(rounds, { presetId, rules, houseEdge: safeHouseEdge() });
+    const { actual, expected, perfect, sd } = a.totals;
+    recordEvSession({
+      ts: Date.now(), preset: presetId, mode, rounds: a.rounds, actual, expected, perfect, sd,
+      usd: { actual: actual * st.unitSize, expected: expected * st.unitSize, perfect: perfect * st.unitSize },
     });
-    return box;
+    return evCard(a, { unit: st.unitSize, longRun: longRunEv(presetId, rules, ramp, safeHouseEdge()), swing: swingText(a.totals.z) });
   }
 
   // percent; only used where tcedges.js has no table (Double Exposure, custom rules)
@@ -415,6 +400,7 @@ async function runTable(root, presetId, mode, query, navigate) {
     alive = false;
     document.body.classList.remove('fullscreen');
     for (const x of peeked) if (x.key) noteItem('bs-flash', x.key, false);
+    const ev = finishEv();
     recordSim({ rounds: completed, decisions: stats.decisions, errors: stats.errors, betErrors: stats.betErrors, countChecks: stats.counts, countErrors: stats.countErrors });
     const part = (n, e) => (n ? (n - e) / n : 1);
     const show = (n, e) => (n ? `${fmtPct(part(n, e) * 100, 1)} (${n - e}/${n})` : '—');
@@ -454,7 +440,7 @@ async function runTable(root, presetId, mode, query, navigate) {
         el('h3', { style: { marginTop: 0 } }, 'Hands you used a hint on'),
         el('p', { class: 'muted', style: { fontSize: '14px', margin: '0 0 6px' } }, peeked.some((x) => x.key) ? 'These are now in your strategy flashcards, so they come back until you know them cold.' : 'Worth a look in the Charts tab before your next session.'),
         el('div', { class: 'log', style: { maxHeight: 'none' } }, peeked.map((x) => el('div', {}, `R${x.round} · ${x.text}`)))) : null,
-      luckCard(),
+      ev,
       mistakes.length ? el('div', { class: 'card' }, el('h3', { style: { marginTop: 0 } }, 'Every mistake'),
         el('div', { class: 'log', style: { maxHeight: 'none' } }, mistakes.map((m) => el('div', { class: 'bad', html: mdInline(`R${m.round} · ${m.text}`) })))) : el('p', { class: 'muted' }, 'No mistakes. 👏'),
       el('div', { class: 'row' },
@@ -470,5 +456,5 @@ async function runTable(root, presetId, mode, query, navigate) {
     controls.replaceChildren(el('div', { class: 'feedback bad' }, `The table hit an error: ${err.message}`));
   });
 
-  return () => { if (alive) { alive = false; document.body.classList.remove('fullscreen'); } };
+  return () => { if (alive) { alive = false; finishEv(); document.body.classList.remove('fullscreen'); } };
 }

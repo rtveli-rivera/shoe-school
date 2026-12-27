@@ -24,6 +24,7 @@ const DEFAULT_STATE = () => ({
   drills: {},                // drillId -> { sessions, items, correct, bestMs, history: [...] }
   misses: {},                // drillId -> { itemKey: weight } (spaced repetition of mistakes)
   sim: { rounds: 0, decisions: 0, errors: 0, betErrors: 0, countChecks: 0, countErrors: 0, tests: [] },
+  evSessions: [],            // simulator sessions for the results page, oldest first
 });
 
 let state = load();
@@ -125,6 +126,24 @@ export function recordSim(delta) {
   }
   save();
 }
+
+// One finished session: { ts, preset, mode, rounds, actual, expected, perfect, sd,
+// usd: { actual, expected, perfect } }. Past the cap the two oldest are merged, so
+// the totals never change.
+const EV_CAP = 500;
+export function recordEvSession(x) {
+  const l = state.evSessions;
+  l.push(x);
+  if (l.length > EV_CAP) {
+    const [a, b] = l.splice(0, 2);
+    const add = (k) => a[k] + b[k];
+    const usd = {};
+    for (const k of ['actual', 'expected', 'perfect']) usd[k] = a.usd[k] + b.usd[k];
+    l.unshift({ ...b, rounds: add('rounds'), actual: add('actual'), expected: add('expected'), perfect: add('perfect'), sd: Math.hypot(a.sd, b.sd), usd, merged: (a.merged || 1) + (b.merged || 1) });
+  }
+  save();
+}
+export function evSessions() { return state.evSessions; }
 
 // ---- backup ----
 
