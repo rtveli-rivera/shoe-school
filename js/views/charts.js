@@ -6,6 +6,7 @@ import { chartFor, strategy, doubleExposure, tableName } from '../game/shared.js
 import { chartTable, chartLegend, evBreakdown } from '../game/chartview.js';
 import { settings } from '../store.js';
 import { DEVIATIONS } from '../data/deviations.js';
+import { indexPlays } from '../engine/strategy.js';
 import { openGamePicker } from '../app.js';
 
 export async function render(root, { query, navigate }) {
@@ -61,10 +62,10 @@ async function basicTab(body, presetId, rules) {
 
 function indexTab(body, rules) {
   const key = rules.hitSoft17 ? 'h17' : 's17';
-  const list = DEVIATIONS[key] || [];
+  const list = indexPlays(rules);
   const groups = [['insurance', 'Insurance'], ['i18', 'The Illustrious 18'], ['fab4', 'The Fab 4 (surrender)']];
   const handText = (d) => (d.table === 'insurance' ? 'Dealer shows an ace' : `${d.table === 'pairs' ? `${d.row === '10' ? 'T' : d.row},${d.row === '10' ? 'T' : d.row}` : d.row} vs ${d.up}`);
-  const basics = list.filter((d) => d.set === 'basic');
+  const basics = rules.variant === 'de' ? [] : (DEVIATIONS[key] || []).filter((d) => d.set === 'basic');
   body.replaceChildren(
     el('p', { class: 'muted', style: { fontSize: '14px' } }, `Hi-Lo index plays for ${key.toUpperCase()} multi-deck games. One rule reads every line: at the index or above, make the bolder play; below it, play it safe. Settings chooses which set the simulator expects.`),
     rules.surrender !== 'late' ? el('div', { class: 'callout tip' }, el('p', {}, 'This game has no surrender, so the Fab 4 do not apply here.')) : null,

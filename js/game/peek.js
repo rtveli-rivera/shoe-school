@@ -10,7 +10,7 @@ import { el, modal } from '../ui.js';
 import { chartFor, strategy, doubleExposure, CODE_TEXT, tableName } from './shared.js';
 import { chartTable, chartLegend } from './chartview.js';
 import { DE_GROUPS, deColLabel } from './dechart.js';
-import { DEVIATIONS } from '../data/deviations.js';
+import { indexPlays } from '../engine/strategy.js';
 import { presetById, handValue } from '../engine/rules.js';
 import { describeRamp } from './rampmath.js';
 
@@ -21,8 +21,7 @@ const NEEDS = { D: 'double', Ds: 'double', Rh: 'surrender', Rs: 'surrender', Rp:
 // The index play that covers this chart cell, if the student uses index plays.
 export function indexPlayFor(rules, table, row, up, indexSet) {
   if (!indexSet || indexSet === 'none' || rules.variant !== 'classic') return null;
-  const list = DEVIATIONS[rules.hitSoft17 ? 'h17' : 's17'] || [];
-  return list.find((d) => d.table === table && String(d.row) === String(row) && d.up === up
+  return indexPlays(rules).find((d) => d.table === table && String(d.row) === String(row) && d.up === up
     && d.set !== 'basic' && d.set !== 'insurance'
     && (d.set !== 'fab4' || (indexSet === 'i18fab4' && rules.surrender === 'late'))) || null;
 }

@@ -74,5 +74,8 @@ and never print the password. If it's lost, new APKs can no longer install over 
   count check while the count is on screen, none scored if it was peeked at since
   the last check (`js/game/countpeek.js`). Bets and plays stay scored.
 - **Running-count drill:** no faster than a deck in 24 s, checkpoints included.
+- **Grading a play:** always take index plays from `indexPlays(rules)` (strategy.js), never
+  straight from deviations.js: the lists are for shoes with a peek. A play within 0.5% of
+  the bet of the right one is a toss-up, not a mistake. `test/grading.test.mjs` guards this.
 - **Publishing:** a new GitHub release only after the owner says yes. Pushing to
   `main` is the normal web deploy.

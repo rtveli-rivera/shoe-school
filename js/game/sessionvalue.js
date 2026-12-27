@@ -16,6 +16,7 @@ import { shoeAtTrueCount } from '../engine/shoe.js';
 import { makeGame, accumulateRow, rowEV } from '../engine/ev.js';
 import { normCdf } from '../engine/risk.js';
 import { unitsFor } from './rampmath.js';
+import { chartKey } from '../engine/rules.js';
 
 export const HAND_SD = 1.15;          // per unit bet; blackjack's flat-bet standard deviation
 const SLOPE_FALLBACK = 0.005;         // the classic "0.5% per true count" when no table exists
@@ -43,9 +44,28 @@ const gameCache = new Map();
 function gameAt(rules, tc, decks) {
   const d = Math.max(1, Math.round(decks * 2) / 2);
   const t = Math.round(tc * 4) / 4;
-  const key = `${d}|${t}`;
+  const key = `${chartKey(rules)}|${d}|${t}`;
   if (!gameCache.has(key)) gameCache.set(key, makeGame(rules, shoeAtTrueCount(t, d)));
   return gameCache.get(key);
+}
+
+// Two plays worth less than this apart (fraction of the bet) are a toss-up at the
+// table: neither is graded wrong.
+export const CLOSE_CALL = 0.005;
+
+// EV of the right play minus the chosen one at this count, as a fraction of the
+// bet; null when it cannot be priced.
+export function playGap(m, rules) {
+  let ev = null;
+  if (rules.variant === 'classic') {
+    try {
+      const u = gameAt(rules, m.tc, m.decks).perUp.find((x) => x.up === m.up);
+      ev = rowEV(accumulateRow({ den: 0 }, u, rules, m.table, String(m.row)));
+    } catch { ev = null; }
+  }
+  if (!ev && m.chart) ev = m.chart.ev?.[m.table]?.[m.row]?.[m.col ?? (m.up === 1 ? 'A' : String(m.up))];
+  const a = ev?.[EV_KEY[m.right]], b = ev?.[EV_KEY[m.chosen]];
+  return typeof a === 'number' && typeof b === 'number' ? a - b : null;
 }
 
 export function mistakeCost(m, rules) {
@@ -60,18 +80,7 @@ export function mistakeCost(m, rules) {
     const insBet = m.bet / 2;
     return Math.max(0, (m.took ? -evPerUnit : evPerUnit) * insBet);
   }
-  let ev = null;
-  if (rules.variant === 'classic') {
-    try {
-      const u = gameAt(rules, m.tc, m.decks).perUp.find((x) => x.up === m.up);
-      ev = rowEV(accumulateRow({ den: 0 }, u, rules, m.table, String(m.row)));
-    } catch { ev = null; }
-  }
-  if (!ev && m.chart) ev = m.chart.ev?.[m.table]?.[m.row]?.[m.col ?? (m.up === 1 ? 'A' : String(m.up))];
-  if (!ev) return 0;
-  const a = ev[EV_KEY[m.right]], b = ev[EV_KEY[m.chosen]];
-  if (typeof a !== 'number' || typeof b !== 'number') return 0;
-  return Math.max(0, a - b) * m.bet;
+  return Math.max(0, playGap(m, rules) ?? 0) * m.bet;
 }
 
 // rounds: [{ bet, ideal?, betText?, tc, net, mistakes: [{ ..., text }] }]

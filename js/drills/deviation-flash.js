@@ -4,7 +4,7 @@
 import { el, fmtSigned, modal } from '../ui.js';
 import { handEl, cardForRank } from '../game/cards.js';
 import { strategy, ACTIONS, CODE_TEXT } from '../game/shared.js';
-import { DEVIATIONS } from '../data/deviations.js';
+import { indexPlays } from '../engine/strategy.js';
 import { settings } from '../store.js';
 import { pick } from '../engine/rng.js';
 import { actionButtons, choiceButtons, feedback, weightedPick, noteItem, ranksForRow, rankOfUp, peekRow } from './common.js';
@@ -14,11 +14,11 @@ import { legalFor, allowedSet } from './bs-flash.js';
 export function mount(stage, ctx) {
   const { rand, rules, params } = ctx;
   const indexSet = params.indexSet || settings().indexSet || 'i18fab4';
-  const list = (DEVIATIONS[rules.hitSoft17 ? 'h17' : 's17'] || []).filter((d) =>
+  const list = indexPlays(rules).filter((d) =>
     (d.set !== 'fab4' || (indexSet === 'i18fab4' && rules.surrender === 'late')) && d.set !== 'basic');
   let alive = true;
   if (!list.length) {
-    stage.append(el('div', { class: 'feedback info' }, 'The index tables are not loaded yet.'));
+    stage.append(el('div', { class: 'feedback info' }, 'There are no index plays for this game.'));
     return () => {};
   }
   (async () => {

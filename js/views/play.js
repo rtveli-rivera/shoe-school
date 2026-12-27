@@ -21,7 +21,7 @@ import { trueCount } from '../engine/hilo.js';
 import { mulberry32, randomSeed } from '../engine/rng.js';
 import { loadLessons } from '../game/content.js';
 import { openGamePicker } from '../app.js';
-import { analyzeSession, longRunEv, swingText } from '../game/sessionvalue.js';
+import { playGap, CLOSE_CALL, analyzeSession, longRunEv, swingText } from '../game/sessionvalue.js';
 import { peekButton, showChartPeek, showRampPeek } from '../game/peek.js';
 import { evCard } from '../game/evcard.js';
 
@@ -211,17 +211,24 @@ async function runTable(root, presetId, mode, query, navigate) {
           : s.decide(ranks, dealerRanks[0], rules, { ...opts, tc: t, indexSet });
         const res = ask(tc.est);
         const resAlt = ask(tc.exact);
+        const basicPlay = () => ACTIONS[s.decide(ranks, dealerRanks[0], rules, { ...opts, indexSet: 'none' }).action].label;   // classic games only: Double Exposure has no index plays
         let didPeek = false;
         const handText = `${cardsValue(hand.cards).soft ? 'soft ' : ''}${cardsValue(hand.cards).total} vs ${dealerRanks[0] === 1 ? 'A' : dealerRanks[0]}`;
         const buttons = actionButtons(allowedSet(opts), (picked) => {
           buttons.lock();
-          const ok = picked === res.action || picked === resAlt.action;
+          const byIndex = res.source === 'deviation';
+          const mistake = {
+            text: `${handText}${byIndex ? ` at true count ${fmtSigned(tc.est)}` : ''}: you ${ACTIONS[picked].label.toLowerCase()}, right is ${ACTIONS[res.action].label.toLowerCase()}`,
+            kind: 'play', table: res.table, row: res.row, col: res.col, up: dealerRanks[0],
+            chosen: picked, right: res.action, bet: hand.bet, chart: de ? de.getDEChart(rules) : s.getChart(rules), ...where(),
+          };
+          const same = picked === res.action || picked === resAlt.action;
+          // Around an index the two plays are worth the same: a toss-up is not a mistake.
+          const gap = same ? 0 : playGap(mistake, rules);
+          const ok = same || (gap !== null && gap < CLOSE_CALL);
           if (didPeek) {
             // assisted: not scored, but a wrong play still costs money (luck chart)
-            if (!ok) cur?.mistakes.push({
-              text: `${handText}: you ${ACTIONS[picked].label.toLowerCase()}, right is ${ACTIONS[res.action].label.toLowerCase()}`, kind: 'play', table: res.table, row: res.row, col: res.col, up: dealerRanks[0],
-              chosen: picked, right: res.action, bet: hand.bet, chart: de ? de.getDEChart(rules) : null, ...where(),
-            });
+            if (!ok) cur?.mistakes.push(mistake);
             practiceNote(ok, ok ? '✓ (hint used: not scored)' : `✗ **${ACTIONS[res.action].label}**. You used a hint, so it isn’t scored. Playing your choice.`);
             resolve(picked);
             return;
@@ -229,15 +236,14 @@ async function runTable(root, presetId, mode, query, navigate) {
           stats.decisions++;
           if (!ok) {
             stats.errors++;
-            const why = res.source === 'deviation' ? ` (index play: ${res.deviation?.label || 'deviation'})` : ` (chart: ${CODE_TEXT[res.code] || res.code})`;
+            const why = byIndex
+              ? `. Basic strategy says ${basicPlay().toLowerCase()}, but at true count **${fmtSigned(tc.est)}** the index play takes over: ${res.deviation?.label || 'deviation'}`
+              : ` (chart: ${CODE_TEXT[res.code] || res.code})`;
             logMistake('play', `${cardsValue(hand.cards).soft ? 'soft ' : ''}${cardsValue(hand.cards).total} vs ${dealerRanks[0] === 1 ? 'A' : dealerRanks[0]} at TC ${fmtSigned(tc.est)}: you ${ACTIONS[picked].label.toLowerCase()}, right is **${ACTIONS[res.action].label}**${why}`);
-            cur?.mistakes.push({
-              text: `${handText}: you ${ACTIONS[picked].label.toLowerCase()}, right is ${ACTIONS[res.action].label.toLowerCase()}`, kind: 'play', table: res.table, row: res.row, col: res.col, up: dealerRanks[0],
-              chosen: picked, right: res.action, bet: hand.bet, chart: de ? de.getDEChart(rules) : null, ...where(),
-            });
+            cur?.mistakes.push(mistake);
             practiceNote(false, `✗ **${ACTIONS[res.action].label}**${why}. Playing your choice.`);
           } else {
-            practiceNote(true, res.source === 'deviation' ? `✓ Index play: ${res.deviation?.label || ''}` : '✓');
+            practiceNote(true, !same ? `✓ Fine: at this count, ${ACTIONS[picked].label.toLowerCase()} and ${ACTIONS[res.action].label.toLowerCase()} are worth almost the same.` : picked === res.action && byIndex ? `✓ Index play: ${res.deviation?.label || ''}` : '✓');
           }
           resolve(picked);
         });

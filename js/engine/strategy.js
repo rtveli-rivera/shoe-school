@@ -141,6 +141,31 @@ function deviationList(rules, opts) {
   return Array.isArray(set) ? set : [];
 }
 
+// The index plays that hold in this game. The published lists are for multi-deck
+// shoes with a peek, so two kinds of entry have to go elsewhere:
+//  - doubles against a ten or ace when there is no hole card: the dealer's
+//    blackjack would take the doubled bet too;
+//  - plays this game's own chart already makes (9 v 2 is a basic double in two
+//    decks), where the shoe index would wrongly undo basic strategy.
+const applicable = new Map();
+export function indexPlays(rulesIn) {
+  const rules = normalizeRules(rulesIn);
+  if (rules.variant === 'de') return [];
+  const key = chartKey(rules);
+  if (!applicable.has(key)) {
+    const chart = getChart(rules);
+    const losesDoubles = !rules.peek && !rules.enhcObo;
+    applicable.set(key, deviationList(rules, {}).filter((e) => {
+      if (e.set === 'insurance') return true;
+      if (e.set === 'basic') return false;
+      if (e.set === 'fab4' && rules.surrender !== 'late') return false;
+      if (losesDoubles && e.action === 'D' && (e.up === '10' || e.up === 'A')) return false;
+      return chart[e.table][e.row][e.up][0] !== e.action;
+    }));
+  }
+  return applicable.get(key);
+}
+
 const holds = (e, tc) => (e.when === 'le' ? tc <= e.index : tc >= e.index);
 
 // Insurance (or even money): only on a count. Default index +3 when the
@@ -222,7 +247,7 @@ export function decide(hand, up, rulesIn, opts = {}) {
 function applyDeviations(basic, hand, upKey, rules, chart, allowed, opts) {
   const tc = opts.tc;
   const sets = opts.indexSet === 'i18fab4' ? ['i18', 'fab4'] : ['i18'];
-  const list = deviationList(rules, opts).filter((e) => sets.includes(e.set) && e.action !== 'insure');
+  const list = (Array.isArray(opts.deviations) ? opts.deviations : indexPlays(rules)).filter((e) => sets.includes(e.set) && e.action !== 'insure');
   const isSurrenderEntry = (e) => e.action === 'R' || e.otherwise === 'R';
   const v = handValue(hand);
   const totalTable = v.soft ? 'soft' : 'hard';
