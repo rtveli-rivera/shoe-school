@@ -12,7 +12,7 @@ import { chartTable, chartLegend } from './chartview.js';
 import { DE_GROUPS, deColLabel } from './dechart.js';
 import { indexPlays } from '../engine/strategy.js';
 import { presetById, handValue } from '../engine/rules.js';
-import { describeRamp } from './rampmath.js';
+import { describeRamp, twoHandBets } from './rampmath.js';
 
 const upKey = (rank) => (rank === 1 ? 'A' : String(rank));
 // chart codes whose first choice may not be allowed right now
@@ -94,12 +94,17 @@ export async function showChartPeek({ rules, presetId, hand, up, opts, indexSet 
 
 // The bet ramp, for a peek while betting. No count is shown.
 export function showRampPeek(ramp, unitSize) {
+  const right = { style: { textAlign: 'right' } };
+  const each = (tc) => twoHandBets(ramp, tc).join(' or ');
   modal((close) => el('div', {},
     el('div', { class: 'row between' }, el('div', { class: 'kicker' }, 'Your bet ramp'),
       el('button', { class: 'btn small ghost', type: 'button', onclick: close, 'aria-label': 'Close' }, '✕')),
-    el('table', { class: 'plain' }, el('tbody', {}, describeRamp(ramp).map((r) => el('tr', {},
-      el('td', {}, r.range), el('td', { style: { textAlign: 'right' } }, el('b', {}, `${r.units} unit${r.units > 1 ? 's' : ''}`), ` · $${r.units * unitSize}`))))),
-    el('p', { class: 'muted', style: { fontSize: '14px' } }, 'Bet by the true count before the deal: running count ÷ decks left, rounded down.'),
+    el('table', { class: 'plain' },
+      el('thead', {}, el('tr', {}, el('th', {}, 'True count'), el('th', right, 'One hand'), el('th', right, 'Two hands'))),
+      el('tbody', {}, describeRamp(ramp).map((r, i) => el('tr', {},
+        el('td', {}, r.range), el('td', right, el('b', {}, `${r.units}u`), ` · $${r.units * unitSize}`),
+        el('td', right, each(ramp.steps[i].tc) ? [el('b', {}, `${each(ramp.steps[i].tc)}u`), ' each'] : '—'))))),
+    el('p', { class: 'muted', style: { fontSize: '14px' } }, 'Bet by the true count before the deal: running count ÷ decks left, rounded down. Two hands are for when the ramp goes up; at the minimum, play one.'),
     el('button', { class: 'btn small primary', type: 'button', onclick: close }, 'Back to the bet'),
   ));
 }

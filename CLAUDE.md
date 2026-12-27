@@ -77,5 +77,9 @@ and never print the password. If it's lost, new APKs can no longer install over 
 - **Grading a play:** always take index plays from `indexPlays(rules)` (strategy.js), never
   straight from deviations.js: the lists are for shoes with a peek. A play within 0.5% of
   the bet of the right one is a toss-up, not a mistake. `test/grading.test.mjs` guards this.
+- **Two hands** (simulator, both modes): the second spot is its own seat (`mySpots: 2` in
+  `table.js`). Right bets come from `twoHandBets()` (rampmath.js): 73% of the one-hand
+  bet on each, and one hand only while the ramp is at its minimum. Insurance is asked once
+  for both. The bankroll tools still simulate one hand.
 - **Publishing:** a new GitHub release only after the owner says yes. Pushing to
   `main` is the normal web deploy.

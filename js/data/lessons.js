@@ -929,6 +929,16 @@ export const MODULES = [
           { t: 'quiz', q: 'Shoe game, true count +3, with the ramp above. Your bet?', options: ['4 units', '3 units', '8 units'], answer: 0, explain: 'The shoe ramp bets 4 units at +3.' },
           { t: 'drill', drill: 'bet-ramp', params: { preset: 'shoe-6d-h17' }, label: 'Bet ramp drill: shoe' },
           { t: 'drill', drill: 'bet-ramp', params: { preset: 'dd-faceup' }, label: 'Bet ramp drill: double deck' },
+          { t: 'h', text: 'Playing two hands' },
+          { t: 'p', md: 'Many counters **spread to two hands** when the count is good. Two hands lose together when the dealer makes a strong hand, but not always, so your luck is spread out a little. That lets you put more money out for the same risk of going broke.' },
+          { t: 'p', md: 'The rule: put about **three quarters** of your one-hand bet on each hand. In total that is almost one and a half times the money, and almost one and a half times the expected win for that round.' },
+          { t: 'table', head: ['One hand', 'Two hands'], rows: [['4 units', '3 units on each'], ['8 units', '6 units on each'], ['12 units', '9 units on each']], caption: 'About the same risk of going broke.' },
+          { t: 'list', items: [
+            '**At a low count, play one hand.** Without an edge, a second hand is just more money for the house.',
+            '**It helps most at a busy table.** Your second hand takes good cards that other players would have had. Alone with the dealer it also uses up the shoe about one and a half times as fast, so you gain almost nothing.',
+            '**Ask about the minimum.** Many tables want twice the table minimum on each hand when you play two.',
+          ] },
+          { t: 'quiz', q: 'Your ramp says 8 units on one hand and you want to play two. How much on each?', options: ['6 units', '8 units', '4 units'], answer: 0, explain: 'About three quarters of 8 is 6 on each hand. Two hands of 8 would be a bigger risk than your ramp allows; two of 4 gives up expected value.' },
         ],
       },
       {
@@ -1232,7 +1242,7 @@ export const MODULES = [
           { t: 'list', items: [
             'A full shoe (or deck) with a cut card and a **discard tray** you read for deck estimation.',
             '**Other players** at the table whose cards you count too.',
-            'Your **bet** before every round, from your ramp.',
+            'Your **bet** before every round, from your ramp, on one hand or two.',
             'Every **playing decision**: basic strategy, plus the index plays you\'ve chosen.',
             '**Count checks** every few rounds and at every shuffle: the running count, then the true count.',
           ] },

@@ -405,3 +405,8 @@ a.cite:hover { color: var(--gold); border-color: var(--gold-2); }
 .others .pcard .mid { place-items: end center; padding-bottom: 6%; font-size: calc(var(--card-w) * 0.44); }
 .felt .felt-msg { font-size: 11px; letter-spacing: 0.4px; }
 @media (min-width: 640px) { .seat-row.others { --card-w: 64px; gap: 10px; } }
+
+/* two hands and splits: smaller cards, so they stay side by side on a phone */
+.me-zone.two { --card-w: 60px; gap: 6px; }
+.me-zone.many { --card-w: 46px; gap: 6px; }
+@media (min-width: 640px) { .me-zone.two { --card-w: 84px; gap: 10px; } .me-zone.many { --card-w: 66px; gap: 10px; } }

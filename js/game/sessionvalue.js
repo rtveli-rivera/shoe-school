@@ -15,10 +15,16 @@ import { TC_FREQ } from '../data/tcfreq.js';
 import { shoeAtTrueCount } from '../engine/shoe.js';
 import { makeGame, accumulateRow, rowEV } from '../engine/ev.js';
 import { normCdf } from '../engine/risk.js';
-import { unitsFor } from './rampmath.js';
+import { unitsFor, twoHandBets } from './rampmath.js';
 import { chartKey } from '../engine/rules.js';
 
 export const HAND_SD = 1.15;          // per unit bet; blackjack's flat-bet standard deviation
+// Correlation between two hands of the same round (same dealer hand): 0.486 / 1.31.
+export const HANDS_CORR = 0.37;
+// Variance of a round with `bet` units in total, split evenly over `hands` hands.
+export function roundVariance(bet, hands = 1) {
+  return (HAND_SD * bet) ** 2 * (hands === 2 ? (1 + HANDS_CORR) / 2 : 1);
+}
 const SLOPE_FALLBACK = 0.005;         // the classic "0.5% per true count" when no table exists
 const EV_KEY = { stand: 'stand', hit: 'hit', double: 'double', split: 'split', surrender: 'surrender' };
 
@@ -83,7 +89,7 @@ export function mistakeCost(m, rules) {
   return Math.max(0, playGap(m, rules) ?? 0) * m.bet;
 }
 
-// rounds: [{ bet, ideal?, betText?, tc, net, mistakes: [{ ..., text }] }]
+// rounds: [{ bet (all hands together), hands? (1 or 2), ideal?, betText?, tc, net, mistakes: [{ ..., text }] }]
 // ideal: what the ramp asked for (left out: the bet was right).
 export function analyzeSession(rounds, { presetId, rules, houseEdge = 0.5 }) {
   let actual = 0, goodBets = 0, badBets = 0, perfect = 0, mistakeSum = 0, varSum = 0;
@@ -94,7 +100,7 @@ export function analyzeSession(rounds, { presetId, rules, houseEdge = 0.5 }) {
     actual += r.net;
     if (edge > 0) goodBets += r.bet * edge; else badBets += r.bet * edge;
     perfect += ideal * edge;
-    varSum += (HAND_SD * r.bet) ** 2;
+    varSum += roundVariance(r.bet, r.hands);
     const betCost = (ideal - r.bet) * edge;
     if (betCost > 0) costly.push({ round: i + 1, text: r.betText || 'bet off the ramp', cost: betCost });
     for (const m of r.mistakes || []) {
@@ -115,14 +121,17 @@ export function analyzeSession(rounds, { presetId, rules, houseEdge = 0.5 }) {
 }
 
 // Long-run EV of a game with a bet ramp and perfect play, in units.
-export function longRunEv(presetId, rules, ramp, houseEdge = 1.15) {
+// twoHands: spread to two hands whenever the ramp is above its minimum.
+export function longRunEv(presetId, rules, ramp, houseEdge = 1.15, { twoHands = false } = {}) {
   const freq = TC_FREQ[presetId];
   if (!freq) return null;
   let ev = 0, variance = 0;
   for (const [tc, share, meanTc] of freq) {
-    const u = unitsFor(ramp, tc);
+    const each = twoHands ? twoHandBets(ramp, tc) : [];
+    const hands = each.length ? 2 : 1;
+    const u = each.length ? each[0] + each[each.length - 1] : unitsFor(ramp, tc);   // the middle of the bets that are right
     ev += share * u * edgeAt(presetId, meanTc, houseEdge);
-    variance += share * (HAND_SD * u) ** 2;
+    variance += share * roundVariance(u, hands);
   }
   return { per100: ev * 100, sd: Math.sqrt(variance), n0: variance / (ev * ev) };
 }

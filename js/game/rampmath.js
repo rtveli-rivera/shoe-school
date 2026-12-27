@@ -24,6 +24,25 @@ export function unitsFor(ramp, tc) {
   return units;
 }
 
+// Two hands in one round share the dealer's hand, so their results move together
+// (variance 1.31, covariance 0.49 per unit bet; docs/VALIDATION.md section 7).
+// The same risk of ruin as one hand of 1 unit is two hands of var / (var + cov).
+export const TWO_HANDS_SHARE = 0.73;
+
+// Units on EACH of two hands that fit one hand of `units`: the nearest whole bet,
+// or both neighbours when it falls in between.
+export function twoHandUnits(units) {
+  const x = units * TWO_HANDS_SHARE;
+  return [Math.floor(x), Math.ceil(x)].filter((u) => u >= 1 && Math.abs(u - x) < 0.65);
+}
+
+// The bets per hand that are right for two hands at this count. None while the
+// ramp is at its minimum: a second hand would only put more money out without an edge.
+export function twoHandBets(ramp, tc) {
+  const units = unitsFor(ramp, tc);
+  return units > ramp.steps[0].units ? twoHandUnits(units) : [];
+}
+
 export function describeRamp(ramp) {
   return ramp.steps.map((s, i) => {
     const next = ramp.steps[i + 1];

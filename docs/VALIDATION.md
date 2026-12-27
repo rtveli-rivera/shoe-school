@@ -530,6 +530,22 @@ Node 24 on the development PC, cold process:
 
 A phone running the Web Worker should expect several times these figures.
 
+## 7. Two hands in one round
+
+`js/game/table.js`, two seats, equal bets, basic strategy, about 1.9 million rounds each:
+
+| Game | Variance of a hand | Covariance of two hands | var / (var + cov) |
+|---|---|---|---|
+| 6 decks H17 | 1.310 | 0.486 | 0.729 |
+| 6 decks S17 | 1.302 | 0.481 | 0.730 |
+| 2 decks | 1.352 | 0.501 | 0.730 |
+
+Risk of ruin depends on EV / variance. With two hands of b units each the EV is 2b·e and
+the variance 2b²(var + cov), so the same risk as one hand of 1 unit is b = var / (var + cov)
+= 0.73: 46% more money and EV per round. A round uses about 2.7 cards per hand, so alone
+with the dealer two hands get only two thirds as many rounds from a shoe, which cancels
+the gain; at a full table they cost few rounds.
+
 ## Reproducing
 
 * `node --test` runs the suite. The engine tests hold the published charts verbatim and

@@ -4,7 +4,7 @@
 import { settings } from '../store.js';
 import { DEFAULT_RAMPS, rampKind } from './rampmath.js';
 
-export { DEFAULT_RAMPS, rampKind, unitsFor, describeRamp } from './rampmath.js';
+export { DEFAULT_RAMPS, rampKind, unitsFor, twoHandBets, describeRamp } from './rampmath.js';
 
 export function rampFor(rules) {
   const custom = settings().ramp;

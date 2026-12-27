@@ -23,7 +23,7 @@ export function moneyTable(rows) {
 }
 
 // a: analyzeSession(); longRun: longRunEv() or null; unit: dollars per unit
-export function evCard(a, { unit, longRun, swing }) {
+export function evCard(a, { unit, longRun, swing, twoHands = false }) {
   const t = a.totals;
   const row = (label, u, more = {}) => ({ label, u, usd: u * unit, ...more });
   const lost = t.perfect - t.expected;
@@ -56,8 +56,8 @@ export function evCard(a, { unit, longRun, swing }) {
     ] : null,
     longRun ? [
       el('h3', {}, 'In the long run'),
-      el('p', { style: { margin: 0 } }, 'With perfect play, this game and your bet ramp earn about ',
-        el('b', {}, `${dollars(longRun.per100 * unit).replace('+', '')} per 100 rounds`), ' (roughly an hour alone with the dealer).',
+      el('p', { style: { margin: 0 } }, `With perfect play, this game and your bet ramp${twoHands ? ', with two hands whenever the ramp goes up,' : ''} earn about `,
+        el('b', {}, `${dollars(longRun.per100 * unit).replace('+', '')} per 100 rounds`), twoHands ? '.' : ' (roughly an hour alone with the dealer).',
         a.rounds >= 20
           ? [' At the level you played today: about ', el('b', {}, dollars((longRun.per100 - per100) * unit)), `. That second number is a rough guess from only ${a.rounds} rounds.`]
           : ' Play at least 20 rounds to see what your own level would earn.'),

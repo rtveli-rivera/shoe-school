@@ -19,7 +19,9 @@ export function cardsValue(cards) { return handValue(cards.map((c) => c.v)); }
 export function isNatural(cards) { return cards.length === 2 && cardsValue(cards).total === 21; }
 
 export class Table {
-  constructor({ rules, rand, bots = 0, myIndex = null }) {
+  // mySpots: 2 gives you a second betting spot next to your own. It is a seat of
+  // its own (`me`, `spot` 2) and sits out whenever io.bet() answers 0 for it.
+  constructor({ rules, rand, bots = 0, myIndex = null, mySpots = 1 }) {
     this.rules = rules;
     this.rand = rand;
     this.myIndex = myIndex === null ? Math.floor(bots / 2) : myIndex;
@@ -27,7 +29,11 @@ export class Table {
     const names = ['Ana', 'Ben', 'Carla', 'Dev', 'Eli', 'Fay'];
     for (let i = 0; i < bots + 1; i++) {
       const me = i === this.myIndex;
-      this.seats.push({ index: i, me, name: me ? 'You' : names[i % names.length], hands: [], insurance: 0 });
+      this.seats.push({ index: i, me, spot: me ? 1 : 0, name: me ? 'You' : names[i % names.length], hands: [], insurance: 0 });
+    }
+    if (mySpots === 2) {
+      this.seats.splice(this.myIndex + 1, 0, { me: true, spot: 2, name: 'You', hands: [], insurance: 0 });
+      this.seats.forEach((s, i) => { s.index = i; });
     }
     this.dealer = { cards: [], holeHidden: false };
     this.rc = 0;
@@ -55,7 +61,10 @@ export class Table {
   get decksDiscarded() { return this.discards / 52; }
   // Shuffle at the cut card, or earlier if a full round might not fit in what is
   // left (single deck with a crowded table): a dealer never runs out mid-round.
-  get needsShuffle() { return this.pos >= this.cutAt || this.cardsLeft < 8 * this.seats.length + 8; }
+  get needsShuffle() { return this.pos >= this.cutAt || !this.fits(this.seats.filter((s) => s.spot !== 2 || s.hands.length).length); }
+  fits(hands) { return this.cardsLeft >= 8 * hands + 8; }
+  // Is there room to open your second spot this round?
+  get secondSpotFits() { return this.fits(this.seats.length); }
   // The true count a perfect counter would use: seen count over the decks still to be dealt
   // (estimated to the half deck, as at a real table).
   get tc() { return trueCount(this.rc, this.decksLeftEstimate); }

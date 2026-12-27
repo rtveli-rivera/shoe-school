@@ -10,7 +10,7 @@ import { handEl, cardEl } from '../game/cards.js';
 import { Table, cardsValue } from '../game/table.js';
 import { trayEl } from '../game/tray.js';
 import { strategy, doubleExposure, ACTIONS, CODE_TEXT } from '../game/shared.js';
-import { rampFor, unitsFor } from '../game/ramps.js';
+import { rampFor, unitsFor, twoHandBets } from '../game/ramps.js';
 import { actionButtons, choiceButtons } from '../drills/common.js';
 import { allowedSet } from '../drills/bs-flash.js';
 import { settings, setSetting, recordSim, recordCheckpoint, recordEvSession, noteItem } from '../store.js';
@@ -70,13 +70,17 @@ async function runTable(root, presetId, mode, query, navigate) {
   const indexSet = st.indexSet;
   const ramp = rampFor(rules);
   const rand = mulberry32(randomSeed());
-  const table = new Table({ rules, rand, bots: st.seats });
-  const me = table.seats[table.myIndex];
+  const table = new Table({ rules, rand, bots: st.seats, mySpots: 2 });
+  const mySeats = table.seats.filter((x) => x.me);
+  const twoHands = () => mySeats[1].hands.length > 0;
   document.body.classList.add('fullscreen');
 
   let alive = true;
   const countPeek = new CountPeek();   // practice only: the running/true count on screen
-  let lastBet = 1;
+  let lastBet = 1;        // units on each hand
+  let lastHands = 1;
+  let secondBet = 0;      // this round's bet on the second spot (0: one hand)
+  let insured = false;    // the round's insurance answer, for both hands
   let round = 0;          // rounds started (the HUD shows the one in play)
   let completed = 0;      // rounds finished (the summary counts these)
   let net = 0;
@@ -85,7 +89,7 @@ async function runTable(root, presetId, mode, query, navigate) {
   const canPeek = mode === 'practice';
   const peeked = [];       // { round, text, key } for the summary and the flashcards
   const mistakes = [];
-  // per finished round, for the EV card: { bet, ideal, betText, tc, net, mistakes }
+  // per finished round, for the EV card: { bet, hands, ideal, betText, tc, net, mistakes }
   const rounds = [];
   let cur = null;          // the round in play
   const where = () => ({ tc: table.tcExact, decks: table.decksLeftExact });
@@ -125,8 +129,8 @@ async function runTable(root, presetId, mode, query, navigate) {
   function seatEl(seat) {
     const active = table.activeSeat === seat;
     return el('div', { class: `seat${seat.me ? ' me' : ''}${active ? ' active' : ''}` },
-      el('span', { class: 'sname' }, seat.name),
-      seat.hands.length ? el('div', { class: 'row', style: { gap: '6px', justifyContent: 'center', flexWrap: 'nowrap' } }, seat.hands.map((h, i) => {
+      el('span', { class: 'sname' }, seat.me && twoHands() ? `Your hand ${seat.spot}` : seat.name),
+      seat.hands.length ? el('div', { class: 'row', style: { gap: '6px', justifyContent: 'center', flexWrap: seat.me ? 'wrap' : 'nowrap' } }, seat.hands.map((h, i) => {
         // a card you have not seen yet is drawn face down (pitch games, double cards)
         const hidden = h.cards.map((c, k) => (c.seen ? -1 : k)).filter((k) => k >= 0);
         const shownAll = hidden.length === 0;
@@ -143,6 +147,7 @@ async function runTable(root, presetId, mode, query, navigate) {
     const d = table.dealer;
     const dv = cardsValue(d.cards.filter((_, i) => !(i === 1 && d.holeHidden)));
     const others = table.seats.filter((x) => !x.me);
+    const myHands = mySeats.reduce((n, x) => n + x.hands.length, 0);
     felt.replaceChildren(
       el('div', { class: 'row between', style: { alignItems: 'flex-start' } },
         el('div', { class: 'shoe-mini' }, el('div', { style: { transform: 'scale(0.42)', transformOrigin: 'top left', width: '34px', height: '96px' } }, trayEl(rules.decks, table.discards, { label: '' }))),
@@ -152,7 +157,7 @@ async function runTable(root, presetId, mode, query, navigate) {
         el('div', { style: { width: '34px' } })),
       el('div', { class: 'felt-msg' }, rules.variant === 'de' ? 'Double Exposure · ties lose · blackjack pays 1:1' : `Blackjack pays ${rules.bjPays === 1.5 ? '3 to 2' : '6 to 5'} · dealer ${rules.hitSoft17 ? 'hits' : 'stands on'} soft 17`),
       others.length ? el('div', { class: 'seat-row others' }, others.map(seatEl)) : null,
-      el('div', { class: 'seat-row me-zone', style: { marginTop: '8px' } }, seatEl(me)),
+      el('div', { class: `seat-row me-zone${myHands > 2 ? ' many' : myHands === 2 ? ' two' : ''}`, style: { marginTop: '8px' } }, mySeats.filter((x) => x.spot === 1 || x.hands.length).map(seatEl)),
     );
     paintHud();
   }
@@ -173,10 +178,11 @@ async function runTable(root, presetId, mode, query, navigate) {
     pause: (kind) => sleep(pauseMs(kind, cardMs(), { mine: Boolean(table.activeSeat?.me), stood: lastAction === 'stand' || lastAction === 'surrender' })),
     bet: (seat) => {
       if (!seat.me) return Promise.resolve(1 + Math.floor(rand() * 3));
-      return askBet();
+      return seat.spot === 2 ? Promise.resolve(secondBet) : askBet();   // one question, both bets
     },
     insurance: (seat) => {
       if (!seat.me) return Promise.resolve(false);
+      if (seat.spot === 2) return Promise.resolve(insured);   // same count, same answer: asked once
       return new Promise((resolve) => {
         const tc = decisionTc();
         const right = s.takeInsurance(tc.est, rules);
@@ -189,12 +195,13 @@ async function runTable(root, presetId, mode, query, navigate) {
           if (!ok) {
             stats.insuranceErrors++;
             logMistake('insurance', `Insurance at TC ${fmtSigned(tc.est)}: should ${right ? 'take' : 'decline'}`);
-            cur?.mistakes.push({ text: `${val ? 'took' : 'declined'} insurance at true count ${fmtSigned(tc.est)}`, kind: 'insurance', took: val, bet: seat.hands[0].bet, ...where() });
+            cur?.mistakes.push({ text: `${val ? 'took' : 'declined'} insurance at true count ${fmtSigned(tc.est)}`, kind: 'insurance', took: val, bet: seat.hands[0].bet + secondBet, ...where() });
           }
           practiceNote(ok, ok ? '✓ Insurance decision right.' : `✗ At true count ${fmtSigned(tc.est)} you should **${right ? 'take' : 'decline'}** insurance (take it at +3 or more).`);
+          insured = val;
           resolve(val);
         });
-        controls.replaceChildren(el('p', { class: 'prompt' }, 'Dealer shows an ace. Insurance?'), c.node);
+        controls.replaceChildren(el('p', { class: 'prompt' }, `Dealer shows an ace. Insurance${twoHands() ? ' for both hands' : ''}?`), c.node);
       });
     },
     decide: (seat, hand, opts) => {
@@ -213,7 +220,7 @@ async function runTable(root, presetId, mode, query, navigate) {
         const resAlt = ask(tc.exact);
         const basicPlay = () => ACTIONS[s.decide(ranks, dealerRanks[0], rules, { ...opts, indexSet: 'none' }).action].label;   // classic games only: Double Exposure has no index plays
         let didPeek = false;
-        const handText = `${cardsValue(hand.cards).soft ? 'soft ' : ''}${cardsValue(hand.cards).total} vs ${dealerRanks[0] === 1 ? 'A' : dealerRanks[0]}`;
+        const handText = `${twoHands() ? `hand ${seat.spot}, ` : ''}${cardsValue(hand.cards).soft ? 'soft ' : ''}${cardsValue(hand.cards).total} vs ${dealerRanks[0] === 1 ? 'A' : dealerRanks[0]}`;
         const buttons = actionButtons(allowedSet(opts), (picked) => {
           buttons.lock();
           const byIndex = res.source === 'deviation';
@@ -239,7 +246,7 @@ async function runTable(root, presetId, mode, query, navigate) {
             const why = byIndex
               ? `. Basic strategy says ${basicPlay().toLowerCase()}, but at true count **${fmtSigned(tc.est)}** the index play takes over: ${res.deviation?.label || 'deviation'}`
               : ` (chart: ${CODE_TEXT[res.code] || res.code})`;
-            logMistake('play', `${cardsValue(hand.cards).soft ? 'soft ' : ''}${cardsValue(hand.cards).total} vs ${dealerRanks[0] === 1 ? 'A' : dealerRanks[0]} at TC ${fmtSigned(tc.est)}: you ${ACTIONS[picked].label.toLowerCase()}, right is **${ACTIONS[res.action].label}**${why}`);
+            logMistake('play', `${handText} at TC ${fmtSigned(tc.est)}: you ${ACTIONS[picked].label.toLowerCase()}, right is **${ACTIONS[res.action].label}**${why}`);
             cur?.mistakes.push(mistake);
             practiceNote(false, `✗ **${ACTIONS[res.action].label}**${why}. Playing your choice.`);
           } else {
@@ -256,7 +263,7 @@ async function runTable(root, presetId, mode, query, navigate) {
             showChartPeek({ rules, presetId, hand: ranks, up: de ? dealerRanks : dealerRanks[0], opts, indexSet });
           }
         }) : null;
-        controls.replaceChildren(buttons.node, peek ? el('div', { class: 'row', style: { justifyContent: 'center', marginTop: '6px' } }, peek) : null);
+        controls.replaceChildren(twoHands() ? el('p', { class: 'center muted', style: { margin: '0 0 4px' } }, `Hand ${seat.spot} of 2`) : '', buttons.node, peek ? el('div', { class: 'row', style: { justifyContent: 'center', marginTop: '6px' } }, peek) : null);
       });
     },
   };
@@ -268,9 +275,23 @@ async function runTable(root, presetId, mode, query, navigate) {
   function askBet() {
     return new Promise((resolve) => {
       let bet = lastBet;
+      const roomForTwo = table.secondSpotFits;   // single deck, crowded table: not enough cards for another hand
+      let hands = roomForTwo ? lastHands : 1;
       const tc = decisionTc();
       const shown = el('div', { class: 'result-big num', style: { fontSize: '34px' } });
-      const paintBet = () => { shown.textContent = `${bet}u · $${bet * st.unitSize}`; };
+      const eachNote = el('p', { class: 'center faint', style: { margin: '0 0 6px', fontSize: '12px', minHeight: '18px' } });
+      const paintBet = () => {
+        eachNote.textContent = !roomForTwo ? 'Too few cards left for a second hand.' : hands === 2 ? 'The chips set the bet on each hand.' : '';
+        shown.textContent = hands === 2 ? `2 × ${bet}u · $${2 * bet * st.unitSize}` : `${bet}u · $${bet * st.unitSize}`;
+      };
+      const handsSeg = el('div', { class: 'seg' }, [1, 2].map((n) => el('button', {
+        type: 'button', class: hands === n ? 'on' : '', 'aria-pressed': String(hands === n), disabled: n === 2 && !roomForTwo,
+        onclick: (e) => {
+          hands = n;
+          for (const b of handsSeg.children) { const on = b === e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+          paintBet();
+        },
+      }, n === 1 ? '1 hand' : '2 hands')));
       const chip = (u, cls) => el('button', { class: `chipbtn ${cls}`, type: 'button', onclick: () => { bet = Math.min(bet + u, 40); paintBet(); } }, `+${u}`);
       let placed = false;
       let rampPeeked = false;
@@ -282,23 +303,40 @@ async function runTable(root, presetId, mode, query, navigate) {
         controls.replaceChildren(el('p', { class: 'felt-msg', style: { color: 'var(--muted)' } }, 'Dealing…'));
         const right = unitsFor(ramp, tc.est);
         const rightAlt = unitsFor(ramp, tc.exact);
-        const ok = bet === right || bet === rightAlt;
+        const each = twoHandBets(ramp, tc.est);
+        const ok = hands === 2
+          ? each.includes(bet) || twoHandBets(ramp, tc.exact).includes(bet)
+          : bet === right || bet === rightAlt;
+        const plural = (n) => `${n} unit${n > 1 ? 's' : ''}`;
+        const at = `At true count ${fmtSigned(tc.est)}`;
+        const fix = hands === 1 ? `${at} your ramp says **${plural(right)}**.`
+          : each.length ? `${at} your ramp says ${plural(right)} on one hand, so for two hands **${each.join(' or ')} on each**.`
+            : `${at} your ramp is at its minimum: play **one hand of ${plural(right)}**. A second hand only puts out more money without an edge.`;
+        const said = hands === 2 ? `2 × ${bet}u` : `${bet}u`;
+        const should = hands === 2 && each.length ? `2 × ${each.join(' or ')}u` : `${right}u`;
+        // the ramp's own bet, in total: what perfect play would have put out
+        const ideal = hands === 2 && each.length ? each[0] + each[each.length - 1] : right;
         if (rampPeeked) {
-          practiceNote(ok, ok ? '✓ (hint used: not scored)' : `✗ At true count ${fmtSigned(tc.est)} your ramp says **${right} unit${right > 1 ? 's' : ''}**. You used a hint, so it isn’t scored.`);
+          practiceNote(ok, ok ? '✓ (hint used: not scored)' : `✗ ${fix} You used a hint, so it isn’t scored.`);
         } else {
           stats.bets++;
-          if (!ok) { stats.betErrors++; logMistake('bet', `Bet ${bet}u at TC ${fmtSigned(tc.est)}: the ramp says **${right}u**`); }
-          practiceNote(ok, ok ? '✓ Bet right.' : `✗ At true count ${fmtSigned(tc.est)} your ramp says **${right} unit${right > 1 ? 's' : ''}**.`);
+          if (!ok) { stats.betErrors++; logMistake('bet', `Bet ${said} at TC ${fmtSigned(tc.est)}: the ramp says **${should}**`); }
+          practiceNote(ok, ok ? '✓ Bet right.' : `✗ ${fix}`);
         }
         lastBet = bet;
-        cur = { bet, ideal: ok ? bet : right, betText: `bet ${bet}u at true count ${fmtSigned(tc.est)}, your ramp says ${right}u`, tc: table.tcExact, net: 0, mistakes: [] };
+        lastHands = hands;
+        secondBet = hands === 2 ? bet : 0;
+        insured = false;
+        cur = { bet: bet * hands, hands, ideal: ok ? bet * hands : ideal, betText: `bet ${said} at true count ${fmtSigned(tc.est)}, your ramp says ${should}`, tc: table.tcExact, net: 0, mistakes: [] };
         resolve(bet);
       };
       const onKey = (e) => { if (document.querySelector('.modal-back')) return; if (e.key === 'Enter') { e.preventDefault(); deal(); } };
       document.addEventListener('keydown', onKey);
       controls.replaceChildren(
         el('p', { class: 'center muted', style: { margin: '0 0 4px' } }, 'Place your bet'),
+        el('div', { class: 'row', style: { justifyContent: 'center' } }, handsSeg),
         shown,
+        eachNote,
         el('div', { class: 'chips' }, chip(1, 'chip-1'), chip(2, 'chip-5'), chip(4, 'chip-25'), chip(8, 'chip-100'),
           el('button', { class: 'btn small', type: 'button', onclick: () => { bet = 1; paintBet(); } }, 'Min')),
         el('button', { class: 'btn primary block', type: 'button', style: { marginTop: '10px' }, onclick: deal }, 'Deal (Enter)'),
@@ -370,7 +408,8 @@ async function runTable(root, presetId, mode, query, navigate) {
       const result = await table.playRound(io);
       if (!alive) return;
       completed++;
-      const mine = result.results?.find((r) => r.me);
+      const spots = result.results?.filter((r) => r.me) || [];
+      const mine = spots.length ? { net: spots.reduce((n, r) => n + r.net, 0) } : null;   // both hands together
       if (mine) net += mine.net;
       if (cur) { cur.net = mine ? mine.net : 0; rounds.push(cur); cur = null; }
       paint();
@@ -393,7 +432,8 @@ async function runTable(root, presetId, mode, query, navigate) {
       ts: Date.now(), preset: presetId, mode, rounds: a.rounds, actual, expected, perfect, sd,
       usd: { actual: actual * st.unitSize, expected: expected * st.unitSize, perfect: perfect * st.unitSize },
     });
-    return evCard(a, { unit: st.unitSize, longRun: longRunEv(presetId, rules, ramp, safeHouseEdge()), swing: swingText(a.totals.z) });
+    const two = rounds.some((r) => r.hands === 2);
+    return evCard(a, { unit: st.unitSize, twoHands: two, longRun: longRunEv(presetId, rules, ramp, safeHouseEdge(), { twoHands: two }), swing: swingText(a.totals.z) });
   }
 
   // percent; only used where tcedges.js has no table (Double Exposure, custom rules)
